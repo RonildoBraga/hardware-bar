@@ -17,7 +17,8 @@ Run modes:
 
 Stdlib only (subprocess, plistlib, json) so it runs under the system python as
 root with no virtualenv. Installed as a LaunchDaemon by
-scripts/install/install-powermetrics-daemon.sh.
+scripts/install/install-powermetrics-daemon.sh, which copies this file to a
+root-owned directory and runs that copy, so re-run it after editing this file.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ import plistlib
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 OUT_FILE = "/tmp/hardware-bar-powermetrics.json"
@@ -87,19 +89,26 @@ def parse_sample(pl: dict) -> dict:
 def _write(data: dict) -> None:
     data = dict(data)
     data["ts"] = time.time()
-    tmp = OUT_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, separators=(",", ":"))
-    os.replace(tmp, OUT_FILE)
+    # This runs as root and /tmp is world-writable, so a predictable temp name
+    # would let any user plant a symlink and have root overwrite its target.
+    # mkstemp uses a random name and won't follow links, and os.replace swaps
+    # the path itself rather than writing through whatever is there.
+    fd, tmp = tempfile.mkstemp(
+        dir=os.path.dirname(OUT_FILE), prefix=".hardware-bar-powermetrics-"
+    )
     try:
-        os.chmod(OUT_FILE, 0o644)  # readable by the user-level bar
-    except OSError:
-        pass
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            os.fchmod(f.fileno(), 0o644)  # readable by the user-level bar
+            json.dump(data, f, separators=(",", ":"))
+        os.replace(tmp, OUT_FILE)
+    except Exception:
+        os.unlink(tmp)
+        raise
 
 
 def _powermetrics_cmd(samples: int | None) -> list[str]:
     cmd = [
-        "powermetrics",
+        "/usr/bin/powermetrics",  # absolute: sudo can keep the caller's PATH
         "--samplers", "cpu_power,gpu_power",
         "-i", str(INTERVAL_MS),
         "--format", "plist",

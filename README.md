@@ -77,6 +77,11 @@ the GUI as root, a tiny stdlib-only sampler runs as root via a LaunchDaemon and 
 samples to `/tmp/hardware-bar-powermetrics.json`, which the user-level bar reads — the
 same privileged-service pattern LibreHardwareMonitor uses on Windows.
 
+The installer copies the sampler to `/usr/local/libexec/hardware-bar/` and runs that
+root-owned copy, so nothing running as your user can edit what root executes. Re-run the
+installer after changing `macos/powermetrics_daemon.py`. The daemon logs to
+`/var/log/hardware-bar-powermetrics-daemon.log`.
+
 ```
 sudo ./scripts/install/install-powermetrics-daemon.sh        # install + start
 sudo ./scripts/install/install-powermetrics-daemon.sh -u     # uninstall

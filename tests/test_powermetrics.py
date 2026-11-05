@@ -5,8 +5,15 @@ these pin the mW->W conversion and the GPU active-residency math against
 synthetic plist dicts shaped like Apple Silicon powermetrics output.
 """
 
+import json
+import os
+import stat
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
+from macos import powermetrics_daemon
 from macos.powermetrics_daemon import parse_sample
 
 
@@ -40,6 +47,44 @@ class ParseSampleTests(unittest.TestCase):
     def test_case_insensitive_keys(self):
         out = parse_sample({"processor": {"CPU_Power": 3000.0}})
         self.assertEqual(out["cpu_power_w"], 3.0)
+
+
+class WriteTests(unittest.TestCase):
+    """_write runs as root in world-writable /tmp, so planted paths must not be followed."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.out = self.dir / "sample.json"
+        patcher = mock.patch.object(powermetrics_daemon, "OUT_FILE", str(self.out))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _plant_symlinks(self) -> Path:
+        victim = self.dir / "victim"
+        victim.write_text("untouched")
+        (self.dir / "sample.json.tmp").symlink_to(victim)
+        self.out.symlink_to(victim)
+        return victim
+
+    def test_writes_world_readable_json(self):
+        powermetrics_daemon._write({"gpu_pct": 12.5})
+        self.assertEqual(json.loads(self.out.read_text())["gpu_pct"], 12.5)
+        self.assertEqual(stat.S_IMODE(self.out.stat().st_mode), 0o644)
+
+    def test_does_not_follow_planted_symlinks(self):
+        victim = self._plant_symlinks()
+        powermetrics_daemon._write({"gpu_pct": 12.5})
+        self.assertEqual(victim.read_text(), "untouched")
+        self.assertFalse(self.out.is_symlink())
+        self.assertEqual(json.loads(self.out.read_text())["gpu_pct"], 12.5)
+
+    def test_failed_write_leaves_no_temp_file(self):
+        with mock.patch.object(os, "replace", side_effect=OSError("boom")):
+            with self.assertRaises(OSError):
+                powermetrics_daemon._write({"gpu_pct": 12.5})
+        self.assertEqual(list(self.dir.iterdir()), [])
 
 
 if __name__ == "__main__":
