@@ -11,6 +11,7 @@ import { Controls } from './controls.js'
 import { keys, Pages, reading, drawPanel, drawSide, drawWheel, drawGuide, buttonColor, chartSample } from './layout.js'
 import { manageCharts, openCharts } from './charts.js'
 import { Tiler } from './tiling.js'
+import { Gaming } from './gaming.js'
 
 const root = resolve(import.meta.dirname, '..')
 const python = join(root, '.venv', 'Scripts', 'python.exe')
@@ -116,6 +117,7 @@ function status(state) {
   } catch { /* The dashboard may be reading the status file. */ }
 }
 const controls = new Controls(run)
+const gaming = new Gaming(python, root)
 let tile, tileError, clearError
 const tiler = new Tiler(python, root, (next, error) => {
   if (!!next !== !!tile) {
@@ -172,13 +174,19 @@ async function session(device) {
     pages.focus(sample.ct_profile || '')
     sample = { ...sample, tile, tileError }
     const { current: page, index } = pages
+    gaming.setActive(page.name === 'Gaming' && !page.tiling)
+    sample.game = gaming.snapshot(sample)
+    sample.volumePeek = !!sample.game && Date.now() < controls.volumeUntil
     // The side displays are shared. Only repaint them if a dial actually changes.
     if (previous !== page) last.center = last.knob = undefined
     const preview = page.name === 'Charts'
     if (preview && (previous !== page || sampleDue)) open = openCharts()
     const regions = [
       controls.guide ? ['center', ['guide', sample.nightlight_on, sample.volume_muted, tile?.solo], drawGuide(page, sample)]
-        : ['center', preview ? ['charts', refresh, open] : [pages.detail, keys(sample, page), tile?.layout, tile?.floating],
+        : ['center', preview ? ['charts', refresh, open] : [pages.detail, keys(sample, page).map(([label, value]) => {
+          // Core loads and longer frame history only change the detail view.
+          return [label, !pages.detail && value?.readings ? value.readings : value]
+        }), tile?.layout, tile?.floating],
           drawPanel(sample, page, history, open, pages.detail)],
       ...['L','R'].map(side => [
         side === 'L' ? 'left' : 'right',
@@ -190,7 +198,8 @@ async function session(device) {
         drawSide(side === 'L', sample, page, index),
       ]),
       ['knob', [reading(page.turns.knobCT, sample, index), tile?.layout, tile?.count, tile?.solo,
-        tile?.limited, tile?.floating, tileError], drawWheel(sample, page, index, pages.pages.length)],
+        tile?.limited, tile?.floating, tileError, sample.volumePeek, sample.game?.state, sample.game?.app,
+        sample.game?.target, sample.game?.fps, sample.game?.low], drawWheel(sample, page, index, pages.pages.length)],
     ]
     for (const [name, data, draw] of regions) {
       const signature = JSON.stringify(data)
@@ -234,6 +243,8 @@ while (!stopRequested()) {
     status(/denied/i.test(error.message) ? 'Port busy' : 'Reconnecting')
   } finally {
     controls.disconnect()
+    gaming.setActive(false)
+    if (pages.current.name === 'Gaming') pages.jump('Gaming')
     await tiler.disconnect()
     worker?.stdin.end()
     worker = undefined

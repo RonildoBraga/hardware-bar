@@ -18,12 +18,12 @@ mint='#6EF2CA'; pale='#E9F6F4'; muted='#51697E'; frost='#EFF5F9'
 c=Canvas(str(out),pagesize=(W,H),pageCompression=1)
 c.setTitle('Loupedeck CT | Pages and shortcuts')
 c.setAuthor('Hardware Bar')
-c.setSubject('Loupedeck CT quick guide for Windows. Physical controls, Status, Charts, Windows, Edit and Tiling.')
+c.setSubject('Loupedeck CT quick guide for Windows. Physical controls, Status, Charts, Windows, Edit, Gaming and Tiling.')
 c.setViewerPreference('DisplayDocTitle', 'true')
 M=34; R=W-M
-buttons=[None,None,1,2,3,4,8]
-titles=['Loupedeck CT at a glance','Dials, wheel and keys','Status','Charts','Windows','Edit','Tiling mode']
-targets=['overview','controls','status','charts','windows','edit','tiling']
+buttons=[None,None,1,2,3,4,5,8]
+titles=['Loupedeck CT at a glance','Dials, wheel and keys','Status','Charts','Windows','Edit','Gaming mode','Tiling mode']
+targets=['overview','controls','status','charts','windows','edit','gaming','tiling']
 labels=[(str(n)+'   ' if n else '')+name.title() for n,name in zip(buttons,targets)]
 def col(x):return HexColor(x)
 def rect(x,y,w,h,color,r=0):
@@ -66,7 +66,7 @@ def header(i,sub):
         for j in range(4):rect(M+j*6.8,14+r*6.6,5,4.9,mint if j<2 and r==0 else '#91C9E9',1)
     tx(M+36,28,'Loupedeck CT',15,'B',white)
     link(0,25,5,157,34)
-    edges=[222,313,399,480,561,658,733,R+5]
+    edges=[200,278,359,435,514,608,673,750,R+5]
     for j,s in enumerate(labels):
         l,h=edges[j:j+2]
         if j==i:
@@ -85,7 +85,7 @@ def foot(hint):
     tx(R-85,573,'Overview',10.4,'B',teal,'r')
     link(0,R-150,554,76,30)
     rule(R-69,562,R-69,576,line)
-    tx(R,573,'0'+str(idx+1)+'  /  07',10.5,'S',gray,'r')
+    tx(R,573,f'{idx+1:02}  /  {len(buttons):02}',10.5,'S',gray,'r')
     c.showPage()
 def key(action):
     names={'PGUP':'Page Up','PGDN':'Page Down','ESC':'Esc','PLUS':'+','MINUS':'-'}
@@ -116,14 +116,14 @@ rule(x,154,R,154,teal,1.1)
 for j,(title,description) in enumerate([
 ('Status','Check live readings and inspect a device.'),
 ('Charts','Open graphs on the PC. Press 2 to switch views.'),
-('Windows','Arrange windows, find files and search.'),
+('Windows','Arrange windows, open Settings and snip.'),
 ('Edit','Copy, paste and move through a document.')]):
     quickrow(x,176+43*j,j+1,title,description)
     if j<3: rule(x+34,197+43*j,R,197+43*j)
-cap(x,353,'QUICK ACTIONS   /   BUTTONS 5 TO 8')
+cap(x,353,'MODES AND SHORTCUTS   /   BUTTONS 5 TO 8')
 rule(x,362,R,362,teal,1.1)
 for j,(s,shortcut,cl) in enumerate([
-    ('Windows Settings',key('settings'),'#F4C36B'),
+    ('Gaming mode','FPS and hardware','#90D2FF'),
     ('Next audio output','Cycle devices','#C8A5FF'),
     ('Task Manager',key('task-manager'),'#65DFB5'),
     ('Tiling mode','Tile / restore','#FF99B5')]):
@@ -131,13 +131,13 @@ for j,(s,shortcut,cl) in enumerate([
     number(x+12,y,j+5,10,cl,navy)
     tx(x+34,y+4,s,11.9,'S')
     tx(R-4,y+4,shortcut,10.7,'S',muted,'r')
-    if j+5==buttons[6]:link(6,x,y-12,R-x,26)
+    if j+5 in buttons:link(buttons.index(j+5),x,y-12,R-x,26)
     if j<3:rule(x+34,y+15.5,R,y+15.5)
 tx(x,519,'Dials, wheel and keys',12,'B',teal)
 chev(x+136,515,teal)
 link(1,x-3,501,164,28)
 tx(241,530,'Press the bottom-right dial for help on the CT.',11,'S',gray,'c')
-foot('Click a tab, a page name or buttons 1 to 4 and 8 in the diagram. The readings are examples.')
+foot('Click a tab, a page name or buttons 1 to 5 and 8 in the diagram. The readings are examples.')
 
 header(1,'These are the normal controls. When button 8 glows green, use the Tiling tab for the alternate shortcuts.')
 def dial_table(x,title,rows):
@@ -155,7 +155,7 @@ rect(M,281,R-M,47,pale,6)
 tx(M+14,301,'Center wheel',12.4,'B',teal)
 tx(M+14,316,'Volume',10.6,'S',teal)
 tx(M+139,300,'Turn to adjust volume by 2 percentage points per step. Tap the center to mute or unmute.',11.5,'S',ink)
-tx(M+139,316,'The wheel also shows your current page and which Charts view is active.',10.9,'R',gray)
+tx(M+139,316,'In Gaming mode the wheel returns to FPS after you adjust the volume.',10.9,'R',gray)
 tx(M,358,'Keys around the wheel',16,'B')
 for x,entries in [(M,[
 ('Home (O)','Toggle the PC dashboard.'),
@@ -175,7 +175,7 @@ for x,entries in [(M,[
         rule(x,y+8,x+249,y+8)
 screen('guide',R-215,350,210)
 tx(R-110,533,'Tap the screen to dismiss the guide.',10.4,'S',gray,'c')
-tx(M,526,'Press E to close the guide. The Fn keys wrap between the first and last pages.',10.7,'S',teal,limit=524)
+tx(M,526,'Press E to close the guide. Fn cycles pages 1 to 4. Use button 5 to start Gaming mode.',10.7,'S',teal,limit=524)
 foot('Browser tabs     Ctrl + Tab moves forward. Ctrl + Shift + Tab moves back. Ctrl + Shift + T reopens a closed tab.')
 def duo(title1,image1,title2,image2):
     for x,t,n in [(M,title1,image1),(R-371,title2,image2)]:
@@ -231,8 +231,9 @@ shortcut_table([
 ('task-view','Task view','See open windows'),
 ('desktop','Show desktop','Hide or restore windows'),
 ('explorer','Files','Open File Explorer'),
+('settings','Settings','Open Windows Settings'),
 ('search','Search','Open Windows Search'),
-('snip','Snip','Capture a screen region')],151,31.5)
+('snip','Snip','Capture a screen region')],151,28.5)
 demo('Put two windows side by side',['Select your first window and tap Left.'],['Choose the second window in Snap Assist,','or select it yourself and tap Right.'])
 tip(414,465,'What Restore does',['Restore sends Win + Down. From a maximized window, one','tap restores its size. A second tap can minimize it.'])
 foot('When button 8 glows green, button 3 opens the tiling controls. Snip is still available there.')
@@ -252,7 +253,38 @@ shortcut_table([
 demo('Copy text between tabs',['Select the text, press 4 and tap Copy.'],['Turn the bottom-left dial to the destination tab.','Click in the text field and tap Paste.'])
 tip(414,465,'Paste an earlier item',['Tap Clipboard, then choose a saved item. Windows may ask','you to enable clipboard history the first time.'])
 foot('Undo and Save are physical keys. Release Ctrl, Shift, Alt and Win before using shortcuts or scrolling.')
-header(6,'Focus an app and press 8. Windows tile on its monitor and button 8 lights up green. Press 8 again to restore.')
+header(6,'Focus your game and press 5. Press 5 again to return to your previous page, or choose a page with buttons 1 to 4.')
+single_screen('gaming')
+dot(M+57,479,54,navy)
+c.saveState()
+cut=c.beginPath()
+cut.circle(M+57,H-479,53)
+c.clipPath(cut,stroke=0,fill=0)
+img('gaming-wheel',M+4,426,106,1)
+c.restoreState()
+little(M+122,447,'Watch the wheel',[
+    'Check the app name and FPS against',
+    'the display target. Turn for volume or',
+    'tap the center to mute. The FPS gauge',
+    'returns after a moment.'],235)
+x=414
+cap(x,147,'TAP EITHER SQUARE IN A PAIR FOR DETAILS')
+rule(x,156,R,156,teal,1.1)
+for j,(label,body) in enumerate([
+    ('FPS and 1% low', ['See average FPS and the 1% and 0.1% lows over the last minute.',
+                        'Low values reveal slow frames that an average can hide.']),
+    ('Frame time and graph', ['Tap for 24 seconds of history, the worst frame and spike count.',
+                              'The gold line marks the frame budget, about 8.3 ms at 120 Hz.']),
+    ('GPU load and temperature', ['Check graphics clock speed, fan speed, temperature and power.']),
+    ('CPU load and temperature', ['See the CPU clock, power draw and a load bar for each core.']),
+    ('VRAM and RAM', ['Compare used and free graphics memory and system memory.']),
+    ('GPU and CPU power', ['Check current watts and peak readings since you pressed 5.'])]):
+    little(x,[178,236,294,338,382,426][j],label,body,390)
+tip(x,465,'If you see a dash',[
+    'Keep the game in focus. The lows need 100 and 1,000 frames.',
+    'If frame data is unavailable, hardware readings still work.'])
+foot('Tap again or press E to return from details. While tiling, button 5 toggles Solo. Press 8 to exit tiling first.')
+header(7,'Focus an app and press 8. Windows tile on its monitor and button 8 lights up green. Press 8 again to restore.')
 tx(M,146,'Page 3 while tiling is active',15,'B')
 rect(M,161,396,221,navy,8)
 img('tiling',M+4,165,388,270/492)

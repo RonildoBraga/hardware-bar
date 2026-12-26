@@ -16,15 +16,16 @@ function setup() {
   return { pages, sent, controls, press }
 }
 
-test('button 8 toggles tiling and button 5 switches between Windows Settings and Solo', () => {
+test('button 8 toggles tiling and button 5 switches between Gaming and Solo', () => {
   const {pages,sent,press,controls} = setup()
   pages.jump('Edit')
   press(11)
-  assert.deepEqual(sent.splice(0), [['shortcut','settings']])
+  assert.equal(pages.current.name,'Gaming')
+  assert.deepEqual(sent, [])
   press(14)
   press(14)
   assert.deepEqual(sent,[['tiling','toggle']])
-  assert.equal(pages.current.name,'Edit')
+  assert.equal(pages.current.name,'Gaming')
   pages.setTiling(true)
   assert.equal(pages.current.name,'Windows')
   assert.equal(buttonColor(7,pages.current,{}),'#00ff82')
@@ -40,7 +41,8 @@ test('button 8 toggles tiling and button 5 switches between Windows Settings and
   pages.setTiling(false)
   assert.equal(pages.current.name,'Charts')
   press(11)
-  assert.deepEqual(sent.at(-1), ['shortcut','settings'])
+  assert.equal(pages.current.name,'Gaming')
+  assert.deepEqual(sent.at(-1), ['tiling','toggle'])
   assert.equal(buttonColor(7,pages.current,{}),'#ff99b5')
   assert.equal(pages.current.buttons[5],'output')
   pages.jump('Edit')

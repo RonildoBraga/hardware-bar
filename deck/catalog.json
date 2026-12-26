@@ -444,6 +444,19 @@
       "color": "blue",
       "page": "Windows"
     },
+    "page-gaming": {
+      "name": "Gaming Mode",
+      "label": "GAMING",
+      "icon": "gamepad-2",
+      "color": "mint",
+      "page": "Gaming"
+    },
+    "game-fps": { "name": "Frame rate", "label": "FPS", "icon": "gauge", "color": "mint", "detail": "game-fps" },
+    "game-frame": { "name": "Frame time", "label": "TIMING", "icon": "activity", "color": "mint", "detail": "game-frame" },
+    "game-gpu": { "name": "Gaming GPU", "label": "GPU", "icon": "gpu", "color": "purple", "detail": "game-gpu" },
+    "game-cpu": { "name": "Gaming CPU", "label": "CPU", "icon": "cpu", "color": "blue", "detail": "game-cpu" },
+    "game-memory": { "name": "Game memory", "label": "MEMORY", "icon": "memory-stick", "color": "blue", "detail": "game-memory" },
+    "game-power": { "name": "Gaming power", "label": "POWER", "icon": "zap", "color": "gold", "detail": "game-power" },
     "page-edit": {
       "name": "Edit",
       "label": "EDIT",

@@ -4,6 +4,7 @@ import { Image } from '../../../deck/node_modules/canvas/index.js'
 import catalog from '../../../deck/catalog.json' with { type: 'json' }
 import configDefaults from '../../../deck/defaults.json' with { type: 'json' }
 import { rate, statusCard } from '../../../deck/status.js'
+import { gameCard, performanceColor } from '../../../deck/game-cards.js'
 
 // The physical layout stays fixed unless a profile explicitly overrides it.
 function bindings(config) {
@@ -131,6 +132,7 @@ export class Pages {
   setTiling(active) {
     if (active === !!this.current.tiling) return
     if (active) {
+      if (this.current.name === 'Gaming') this.jump('Gaming')
       this.beforeTiling = this.index
       this.pages = this.standard.map(tilingPage)
       this.jump('Windows')
@@ -140,6 +142,15 @@ export class Pages {
     }
   }
   jump(name) {
+    if (name === 'Gaming') {
+      if (this.current.tiling) return
+      if (this.current.name === 'Gaming') {
+        this.select(this.beforeGame?.index ?? 0)
+        this.alternate = this.beforeGame?.alternate
+        return
+      }
+      this.beforeGame = { index: this.index, alternate: this.alternate }
+    }
     const index = this.pages.findIndex(p => p.name === name)
     if (index === this.index && this.current.alternateTiles) {
       this.alternate = this.alternate ? undefined : alternateView(this.current)
@@ -151,7 +162,7 @@ export class Pages {
     this.alternate = undefined
     this.detail = undefined
     if (!this.pages[index] || index === this.index) return
-    this.previous = this.index
+    this.previous = this.current.name === 'Gaming' ? this.beforeGame?.index ?? 0 : this.index
     this.index = index
     if (!this.app && !this.current.app) this.manual = this.index
   }
@@ -160,7 +171,12 @@ export class Pages {
     this.select(this.index === keys ? this.previous ?? 0 : keys)
   }
   move(delta) {
-    this.select((this.index + Math.sign(delta) + this.pages.length) % this.pages.length)
+    // Frame monitoring is opt-in. Fn cycles the everyday pages only.
+    let next = this.index
+    do {
+      next = (next + Math.sign(delta) + this.pages.length) % this.pages.length
+    } while (next !== this.index && this.pages[next].name === 'Gaming')
+    this.select(next)
   }
   focus(app) {
     if (app === this.app) return
@@ -202,7 +218,7 @@ export function keys(s, page = defaults.pages[0]) {
   return page.tiles.map(t => {
     const a = actions[t.action]
     let value = values[t.action] ?? ''
-    if (a.detail) value = statusCard(a.detail, s, metrics)
+    if (a.detail) value = a.detail.startsWith('game-') ? gameCard(a.detail, s) : statusCard(a.detail, s, metrics)
     if (t.span === 2 && charts.has(t.action)) {
       value = chartFields(t.action).map(key => {
         if (key === 'net' || key === 'upload') return rate(metrics[key])
@@ -255,8 +271,58 @@ function drawReading(c, cx, y, name, label, value, color) {
 }
 
 function drawCard(c, x, y, card, color) {
-  card.readings.forEach(({icon, label, value}, i) => {
-    drawReading(c, x + i * 90 + 45, y, icon, label, value, color)
+  card.readings.forEach((r, i) => {
+    const left = x + i * 90
+    if (r.trace) return framePlot(c, left, y, r.trace, r.budget, '6 SEC')
+    drawReading(c, left + 45, y, r.icon, r.label, r.value, r.color ?? color)
+  })
+}
+
+function framePlot(c, x, y, line, budget, label, all = line) {
+  text(c, label, x+45, y+19, 13, colors.mint, safeWidth)
+  if (!line.some(Number.isFinite)) return text(c, '—', x+45, y+53, 20, '#aab9cc')
+  const limit = Math.max(budget * 2, ...all)
+  const height = n => 46 * n / limit
+  c.fillStyle = '#3e5365'
+  c.fillRect(x+10, y+76, 70, 1)
+  line.forEach((ms, i) => {
+    if (!Number.isFinite(ms)) return
+    c.fillStyle = ms > 2 * budget ? colors.rose : colors.mint
+    c.fillRect(x+10+i*70/60, y+76-height(ms), 1.3, height(ms))
+  })
+  c.fillStyle = colors.gold
+  c.fillRect(x+10, Math.round(y+76-height(budget)), 70, 1)
+}
+
+function gameDetail(c, card, color) {
+  card.stats.forEach(([name, value], i) => {
+    const x = 90*i
+    c.fillStyle = '#192431'
+    c.beginPath()
+    c.roundRect(x+2, 92, 86, 86, 10)
+    c.fill()
+    text(c, name, x+45, 115, 15, color, safeWidth)
+    text(c, value, x+45, 149, 19, '#f5f8ff', safeWidth)
+    if (card.trace) {
+      framePlot(c, x, 180, card.trace.slice(i*60, i*60+60), card.budget,
+        ['24–18 s','18–12 s','12–6 s','6–0 s'][i], card.trace)
+    } else {
+      // Up to 16 individual cores, grouped by contiguous ranges above 16.
+      const group = Math.ceil(card.cores.length / 16)
+      const rows = Math.ceil(card.cores.length / (4 * group))
+      for (let row=0; row<rows; row++) {
+        const first = (i*rows + row)*group
+        const loads = card.cores.slice(first, first + group)
+        if (!loads.length) break
+        const y = 189 + (row+.5)*72/rows
+        const name = loads.length === 1 ? first+1 : (first+1) + '–' + (first+loads.length)
+        text(c, String(name), x+9, y, 12, color, 22, 'left')
+        c.fillStyle = '#29384b'
+        c.fillRect(x+33, y-4, 47, 8)
+        c.fillStyle = color
+        c.fillRect(x+33, y-4, 47*Math.max(...loads)/100, 8)
+      }
+    }
   })
 }
 
@@ -291,6 +357,7 @@ function drawDetail(c, [label, card, color, , name], id) {
   text(c, label, 135, 45, 18, color, safeWidth)
   glyph(c, 'corner-up-left', '#c4d4e5', 225, 45, 26)
   text(c, 'Back', 315, 45, 18, '#c4d4e5', safeWidth)
+  if (card.stats) return gameDetail(c, card, color)
   const rows = card.rows.length ? card.rows : [['Sensors', '—']]
   const network = id === 'network'
   rows.forEach(([title, value, temp], i) => {
@@ -492,13 +559,30 @@ export function drawWheel(s, page = defaults.pages[0], index = 0, count = 1) {
     c.fillRect(0, 0, 240, 240)
     c.lineWidth = 11
     c.lineCap = 'round'
-    const [name, n, color] = reading(page.turns.knobCT, s, index)
+    const game = page.name === 'Gaming' && !s.volumePeek ? s.game ?? {} : undefined
+    const [name, n, color] = game
+      ? ['FPS', game.fps, performanceColor(game.fps, game.target)]
+      : reading(page.turns.knobCT, s, index)
     const pages = name === 'PAGE'
-    for (const [fraction, stroke] of [[1, '#29384b'], [(n || 0) / (pages ? count : 100), color]]) {
+    const max = game?.target || (pages ? count : 100)
+    for (const [fraction, stroke] of [[1, '#29384b'], [Math.min(1, (n || 0) / max), color]]) {
+      if (!fraction) continue
       c.strokeStyle = stroke
       c.beginPath()
       c.arc(120, 120, 99, 0.75 * Math.PI, (0.75 + 1.5 * fraction) * Math.PI)
       c.stroke()
+    }
+    if (game) {
+      const live = game.state === 'live'
+      const hint = game.state === 'unavailable' ? 'FPS unavailable' :
+        game.state === 'starting' ? 'Starting…' : 'Focus a game'
+      text(c, live ? game.app.slice(0,18) : 'GAMING', 120, 58, 16, color, 140)
+      text(c, fmt(game.fps, ''), 120, 101, 51, '#ffffff', 156)
+      text(c, live ? 'FPS  /  ' + game.target : hint, 120, 139, 16, color, 150)
+      text(c, live ? '1% LOW   ' + fmt(game.low, '') : game.target ? game.target + ' FPS target' : 'Hardware live',
+        120, 172, 15, '#c4d4e5', 142)
+      if (s.volume_muted) text(c, 'MUTED', 120, 199, 12, colors.rose)
+      return
     }
     text(c, name === 'VOL' ? 'VOLUME' : name, 120, 62, 17, color, 150)
     text(c, fmt(n, pages ? '' : '%'), 120, 103, 46, '#ffffff', 166)

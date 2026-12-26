@@ -5,7 +5,7 @@
     "1": "page-charts",
     "2": "page-windows",
     "3": "page-edit",
-    "4": "settings",
+    "4": "page-gaming",
     "5": "output",
     "6": "task-manager",
     "7": "tile-toggle",
@@ -174,8 +174,10 @@
         },
         {
           "action": "explorer",
-          "span": 2,
-          "label": "Files"
+          "label": "FILES"
+        },
+        {
+          "action": "settings"
         },
         {
           "action": "search",
@@ -226,6 +228,18 @@
         {
           "action": "bottom"
         }
+      ]
+    },
+    {
+      "name": "Gaming",
+      "app": "",
+      "tiles": [
+        { "action": "game-fps", "span": 2 },
+        { "action": "game-frame", "span": 2 },
+        { "action": "game-gpu", "span": 2 },
+        { "action": "game-cpu", "span": 2 },
+        { "action": "game-memory", "span": 2 },
+        { "action": "game-power", "span": 2 }
       ]
     }
   ]

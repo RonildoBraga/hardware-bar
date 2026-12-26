@@ -66,12 +66,12 @@ show their normal assignments.
 
 | Round button | Page | Round button | Shortcut |
 |---|---|---|---|
-| 1 | Status | 5 | Windows Settings |
+| 1 | Status | 5 | [Gaming mode](#gaming-mode) on or off |
 | 2 | Charts (press again to switch views) | 6 | Switch audio output |
 | 3 | Windows | 7 | Task Manager |
 | 4 | Edit | 8 | Tile windows or restore their original positions |
 
-The Fn keys also step through pages. Press the bottom-right dial to see the
+The Fn keys step through pages 1–4. Press the bottom-right dial to see the
 button guide and tap to dismiss it. Each side display shows the turn action
 above the press label. The bridge uses IDs 0–7 for physical buttons 1–8.
 
@@ -90,8 +90,9 @@ above the press label. The bridge uses IDs 0–7 for physical buttons 1–8.
 | Status | CPU and GPU load and temperature | RAM and VRAM usage in percent and GB | P2 and T500 NVMe temperatures, download and upload rates |
 | Charts 1/2 | CPU and GPU load | CPU and GPU temperatures | RAM, Arrange, Close All |
 | Charts 2/2 | Disk activity and temperature | Combined load and all temperatures | Network, Arrange, Close All |
-| Windows | Snap left, maximize, restore or minimize, snap right | Task View, show desktop | File Explorer, Windows Search, Screen Snip |
+| Windows | Snap left, maximize, restore or minimize, snap right | Task View, show desktop | Files, Settings, Search, Snip |
 | Edit | Copy, paste | Select all, clipboard history, find, redo | Document start, page up, page down, document end |
+| Gaming | FPS, 1% low, frame time and 6-second graph | GPU and CPU load and temperature | VRAM and RAM in GB, GPU and CPU power |
 
 **Status** has six pairs of squares. Each square has its own icon, label
 and live reading inside the physical dividers. Tap either half of a pair for
@@ -109,6 +110,40 @@ the busiest or hottest disk, while the full charts show individual drives.
 **Arrange** groups open charts on the primary monitor without overwriting
 saved positions. **Close All** closes only Hardware Bar chart windows.
 Both controls work across the two views.
+
+### Gaming mode
+
+Focus a game and press **5**. The wheel shows the foreground app and FPS
+against the primary display refresh rate (120 Hz here). Green means at
+least 95% of target, amber at least 75%, pink below that. This target is a
+reference only. Turn for volume or tap to mute and the gauge returns after
+2.5 seconds. Press **5** again to return, or press **1–4** to leave.
+While tiling, **5** stays Solo. Exit tiling with **8** first.
+
+Tap either square in any pair for details on the CT. Tap again or press E
+to return. Frame time expands to 24 seconds of history. Each bar is the
+slowest frame in 100 ms. The gold line marks the target frame time. A spike
+is a frame longer than twice both the target time and the median frame
+time. CPU shows physical core loads (grouped above 16 cores). Power peaks
+start when you enter Gaming. System sensors continue without frame data.
+
+The bridge starts a separate worker only on this page. It reads NVIDIA
+FrameView's per-frame pipe and selects the busiest swap chain of the
+foreground process, skipping the desktop, common browsers and launchers.
+Check the app name on the wheel. Other graphics apps can also produce
+frames. FPS uses the last second of intervals between presents. Average,
+spikes, worst frame and lows use up to 60 seconds in memory. Lows convert
+the mean of the slowest 1% and 0.1% of frame times to FPS after 100 and
+1,000 frames respectively. A dash indicates missing or insufficient data.
+Focus changes reset frame history. No overlay, injection or session files.
+
+**FrameView setup on a new checkout** requires x64 Python, the installed
+NVIDIA FrameView SDK with its Public_Release headers and libraries, and
+Visual Studio C++ x64 build tools. Run
+`.\scripts\install\build-ct-frameview.ps1` from the project root with Gaming
+closed. The script builds a local DLL under `vendor/ct-frameview` without
+copying the SDK. Reopen Gaming to retry if the wheel says FPS unavailable.
+The tag `ct-pre-gaming-v1` is the last build before Gaming mode.
 
 ### Tiling mode
 
@@ -155,7 +190,7 @@ only in the worker's memory and cannot survive a forced worker termination.
 The local annotated tag `ct-pre-tiling-v1` marks the last working
 pre-tiling build. To try that version with a clean checkout, stop the
 bridge, run `git switch --detach ct-pre-tiling-v1` and restart the bridge.
-Return with `git switch feature/ct-tiling` while the bridge is stopped.
+Return with `git switch feature/ct-gaming` while the bridge is stopped.
 The stock profile is versioned in `deck/defaults.json`. A local profile
 overrides it, so keep any custom profile backed up separately.
 

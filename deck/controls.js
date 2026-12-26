@@ -41,6 +41,7 @@ export class Controls {
       const args = command(action)
       if (!args) return
       if (action === 'mute' && !this.allow('mute', 350)) return
+      if (action === 'mute') this.volumeUntil = Date.now() + 2500
       this.run(args)
     }
   }
@@ -92,6 +93,7 @@ export class Controls {
     if (!turn || turn === 'none' || (this.guide && turn === 'scroll')) return
     const args = dial(id, delta, page)
     if (!args) return
+    if (id === 'knobCT' && args[0] === 'audio') this.volumeUntil = Date.now() + 2500
     if (args[0] === 'shortcut') {
       // Limit track skips and prevent a long spin from queuing keystrokes.
       const delay = turn === 'tracks' ? 350 : turn === 'history' ? 220 : 70
@@ -111,6 +113,7 @@ export class Controls {
   }
 
   disconnect() {
+    this.volumeUntil = 0
     this.fn.clear()
     for (const entry of this.pending.values()) clearTimeout(entry.timer)
     this.pending.clear()
