@@ -1,0 +1,637 @@
+{
+  "actions": {
+    "none": {
+      "name": "Unassigned",
+      "label": "",
+      "icon": "",
+      "color": "blue"
+    },
+    "cpu": {
+      "name": "CPU usage",
+      "label": "CPU",
+      "icon": "cpu",
+      "color": "blue"
+    },
+    "gpu": {
+      "name": "GPU usage",
+      "label": "GPU",
+      "icon": "gpu",
+      "color": "purple"
+    },
+    "ram": {
+      "name": "Memory usage",
+      "label": "RAM",
+      "icon": "memory-stick",
+      "color": "mint"
+    },
+    "net": {
+      "name": "Download rate",
+      "label": "↓ MiB/s",
+      "icon": "arrow-down-to-line",
+      "color": "blue"
+    },
+    "cpu-temp": {
+      "name": "CPU temperature",
+      "label": "CPU °C",
+      "icon": "thermometer",
+      "color": "blue"
+    },
+    "gpu-temp": {
+      "name": "GPU temperature",
+      "label": "GPU °C",
+      "icon": "thermometer",
+      "color": "purple"
+    },
+    "disk-temps": {
+      "name": "Disk temperatures",
+      "label": "SSD MAX",
+      "icon": "hard-drive",
+      "color": "gold"
+    },
+    "cpu-gpu": {
+      "name": "Combined load",
+      "label": "LOAD",
+      "icon": "chart-no-axes-combined",
+      "color": "mint"
+    },
+    "panel": {
+      "name": "Hardware panel",
+      "label": "PANEL",
+      "icon": "panels-top-left",
+      "color": "mint"
+    },
+    "night": {
+      "name": "Night Light",
+      "label": "NIGHT",
+      "icon": "moon",
+      "color": "gold"
+    },
+    "output": {
+      "name": "Cycle output",
+      "label": "OUTPUT",
+      "icon": "headphones",
+      "color": "purple"
+    },
+    "mute": {
+      "name": "Toggle mute",
+      "label": "MUTE",
+      "icon": "volume-x",
+      "color": "blue"
+    },
+    "disk": {
+      "name": "Disk activity",
+      "label": "DISK",
+      "icon": "database",
+      "color": "mint"
+    },
+    "temps": {
+      "name": "All temperatures",
+      "label": "TEMPS",
+      "icon": "flame",
+      "color": "gold"
+    },
+    "vol-": {
+      "name": "Volume down",
+      "label": "VOL −",
+      "icon": "volume-1",
+      "color": "blue"
+    },
+    "vol+": {
+      "name": "Volume up",
+      "label": "VOL +",
+      "icon": "volume-2",
+      "color": "blue"
+    },
+    "light-": {
+      "name": "Brightness down",
+      "label": "DIM",
+      "icon": "sun-dim",
+      "color": "gold"
+    },
+    "light+": {
+      "name": "Brightness up",
+      "label": "BRIGHT",
+      "icon": "sun",
+      "color": "gold"
+    },
+    "prev": {
+      "name": "Previous page",
+      "label": "BACK",
+      "icon": "chevron-left",
+      "color": "mint"
+    },
+    "next": {
+      "name": "Next page",
+      "label": "NEXT",
+      "icon": "chevron-right",
+      "color": "mint"
+    },
+    "guide": {
+      "name": "Control guide",
+      "label": "GUIDE",
+      "icon": "book-open",
+      "color": "mint"
+    },
+    "keys": {
+      "name": "Keyboard page",
+      "label": "KEYS",
+      "icon": "keyboard",
+      "color": "mint"
+    },
+    "undo": {
+      "name": "Undo",
+      "label": "UNDO",
+      "icon": "undo-2",
+      "color": "gold",
+      "keys": "CTRL+Z"
+    },
+    "save": {
+      "name": "Save",
+      "label": "SAVE",
+      "icon": "save",
+      "color": "mint",
+      "keys": "CTRL+S"
+    },
+    "enter": {
+      "name": "Enter",
+      "label": "ENTER",
+      "icon": "corner-down-left",
+      "color": "mint",
+      "keys": "ENTER"
+    },
+    "up": {
+      "name": "Up",
+      "label": "UP",
+      "icon": "arrow-up",
+      "color": "blue",
+      "keys": "UP"
+    },
+    "down": {
+      "name": "Down",
+      "label": "DOWN",
+      "icon": "arrow-down",
+      "color": "blue",
+      "keys": "DOWN"
+    },
+    "left": {
+      "name": "Left",
+      "label": "LEFT",
+      "icon": "arrow-left",
+      "color": "blue",
+      "keys": "LEFT"
+    },
+    "right": {
+      "name": "Right",
+      "label": "RIGHT",
+      "icon": "arrow-right",
+      "color": "blue",
+      "keys": "RIGHT"
+    },
+    "escape": {
+      "name": "Escape",
+      "label": "ESC",
+      "icon": "corner-up-left",
+      "color": "rose",
+      "keys": "ESC"
+    },
+    "zoom-in": {
+      "name": "Zoom in",
+      "label": "IN",
+      "icon": "zoom-in",
+      "color": "blue",
+      "keys": "CTRL+PLUS"
+    },
+    "zoom-out": {
+      "name": "Zoom out",
+      "label": "OUT",
+      "icon": "zoom-out",
+      "color": "blue",
+      "keys": "CTRL+MINUS"
+    },
+    "reset": {
+      "name": "Reset zoom",
+      "label": "100%",
+      "icon": "rotate-ccw",
+      "color": "blue",
+      "keys": "CTRL+0"
+    },
+    "next-tab": {
+      "name": "Next tab",
+      "label": "NEXT",
+      "icon": "arrow-right",
+      "color": "mint",
+      "keys": "CTRL+TAB"
+    },
+    "prev-tab": {
+      "name": "Previous tab",
+      "label": "PREV",
+      "icon": "arrow-left",
+      "color": "mint",
+      "keys": "CTRL+SHIFT+TAB"
+    },
+    "track-": {
+      "name": "Previous track",
+      "label": "PREV",
+      "icon": "skip-back",
+      "color": "purple",
+      "keys": "PREV"
+    },
+    "play": {
+      "name": "Play or pause",
+      "label": "PLAY",
+      "icon": "play",
+      "color": "purple",
+      "keys": "PLAY"
+    },
+    "track+": {
+      "name": "Next track",
+      "label": "NEXT",
+      "icon": "skip-forward",
+      "color": "purple",
+      "keys": "NEXT"
+    },
+    "snap-left": {
+      "name": "Snap left",
+      "label": "LEFT",
+      "icon": "panel-left",
+      "color": "blue",
+      "keys": "WIN+LEFT"
+    },
+    "maximize": {
+      "name": "Maximize",
+      "label": "MAX",
+      "icon": "maximize-2",
+      "color": "blue",
+      "keys": "WIN+UP"
+    },
+    "restore": {
+      "name": "Restore or minimize",
+      "label": "RESTORE",
+      "icon": "minimize-2",
+      "color": "blue",
+      "keys": "WIN+DOWN"
+    },
+    "snap-right": {
+      "name": "Snap right",
+      "label": "RIGHT",
+      "icon": "panel-right",
+      "color": "blue",
+      "keys": "WIN+RIGHT"
+    },
+    "explorer": {
+      "name": "File Explorer",
+      "label": "FILES",
+      "icon": "folder-open",
+      "color": "gold",
+      "keys": "WIN+E"
+    },
+    "task-view": {
+      "name": "Task view",
+      "label": "TASKS",
+      "icon": "layout-grid",
+      "color": "mint",
+      "keys": "WIN+TAB"
+    },
+    "snip": {
+      "name": "Screen snip",
+      "label": "SNIP",
+      "icon": "scan",
+      "color": "rose",
+      "keys": "WIN+SHIFT+S"
+    },
+    "desktop": {
+      "name": "Show desktop",
+      "label": "DESKTOP",
+      "icon": "monitor",
+      "color": "mint",
+      "keys": "WIN+D"
+    },
+    "select": {
+      "name": "Select all",
+      "label": "ALL",
+      "icon": "text-select",
+      "color": "blue",
+      "keys": "CTRL+A"
+    },
+    "copy": {
+      "name": "Copy",
+      "label": "COPY",
+      "icon": "copy",
+      "color": "blue",
+      "keys": "CTRL+C"
+    },
+    "paste": {
+      "name": "Paste",
+      "label": "PASTE",
+      "icon": "clipboard-paste",
+      "color": "blue",
+      "keys": "CTRL+V"
+    },
+    "clipboard": {
+      "name": "Clipboard history",
+      "label": "HISTORY",
+      "icon": "clipboard-list",
+      "color": "blue",
+      "keys": "WIN+V"
+    },
+    "find": {
+      "name": "Find",
+      "label": "FIND",
+      "icon": "search",
+      "color": "gold",
+      "keys": "CTRL+F"
+    },
+    "redo": {
+      "name": "Redo",
+      "label": "REDO",
+      "icon": "redo-2",
+      "color": "gold",
+      "keys": "CTRL+Y"
+    },
+    "new-tab": {
+      "name": "New tab",
+      "label": "NEW TAB",
+      "icon": "file-plus-2",
+      "color": "mint",
+      "keys": "CTRL+T"
+    },
+    "reopen": {
+      "name": "Reopen tab",
+      "label": "REOPEN",
+      "icon": "rotate-ccw",
+      "color": "mint",
+      "keys": "CTRL+SHIFT+T"
+    },
+    "top": {
+      "name": "Document start",
+      "label": "TOP",
+      "icon": "chevrons-up",
+      "color": "purple",
+      "keys": "CTRL+HOME"
+    },
+    "page-up": {
+      "name": "Page up",
+      "label": "PG UP",
+      "icon": "chevron-up",
+      "color": "purple",
+      "keys": "PGUP"
+    },
+    "page-down": {
+      "name": "Page down",
+      "label": "PG DN",
+      "icon": "chevron-down",
+      "color": "purple",
+      "keys": "PGDN"
+    },
+    "bottom": {
+      "name": "Document end",
+      "label": "BOTTOM",
+      "icon": "chevrons-down",
+      "color": "purple",
+      "keys": "CTRL+END"
+    },
+    "page-hardware": {
+      "name": "Go to Hardware",
+      "label": "HARDWARE",
+      "icon": "cpu",
+      "color": "blue",
+      "page": "Hardware"
+    },
+    "page-charts": {
+      "name": "Go to Charts",
+      "label": "CHARTS",
+      "icon": "chart-no-axes-combined",
+      "color": "blue",
+      "page": "Charts"
+    },
+    "page-desktop": {
+      "name": "Go to Desktop",
+      "label": "DESKTOP",
+      "icon": "monitor",
+      "color": "blue",
+      "page": "Desktop"
+    },
+    "page-keys": {
+      "name": "Go to Keys",
+      "label": "KEYS",
+      "icon": "keyboard",
+      "color": "blue",
+      "page": "Keys"
+    },
+    "arrange": {
+      "name": "Arrange charts",
+      "label": "ARRANGE",
+      "icon": "layout-grid",
+      "color": "mint"
+    },
+    "close-charts": {
+      "name": "Close all charts",
+      "label": "CLOSE ALL",
+      "icon": "x",
+      "color": "rose"
+    },
+    "page-status": {
+      "name": "Status",
+      "label": "STATUS",
+      "icon": "activity",
+      "color": "blue",
+      "page": "Status"
+    },
+    "page-windows": {
+      "name": "Windows",
+      "label": "WINDOWS",
+      "icon": "monitor",
+      "color": "blue",
+      "page": "Windows"
+    },
+    "page-edit": {
+      "name": "Edit",
+      "label": "EDIT",
+      "icon": "keyboard",
+      "color": "blue",
+      "page": "Edit"
+    },
+    "status-cpu": {
+      "name": "CPU",
+      "label": "CPU",
+      "icon": "cpu",
+      "color": "blue",
+      "detail": "cpu"
+    },
+    "status-gpu": {
+      "name": "GPU",
+      "label": "GPU",
+      "icon": "gpu",
+      "color": "purple",
+      "detail": "gpu"
+    },
+    "status-ram": {
+      "name": "RAM",
+      "label": "RAM",
+      "icon": "memory-stick",
+      "color": "blue",
+      "detail": "ram"
+    },
+    "status-vram": {
+      "name": "VRAM",
+      "label": "VRAM",
+      "icon": "memory-stick",
+      "color": "purple",
+      "detail": "vram"
+    },
+    "status-drives": {
+      "name": "Drives",
+      "label": "DRIVES",
+      "icon": "hard-drive",
+      "color": "gold",
+      "detail": "drives"
+    },
+    "status-network": {
+      "name": "Network",
+      "label": "NETWORK",
+      "icon": "globe",
+      "color": "mint",
+      "detail": "network"
+    },
+    "task-manager": {
+      "name": "Task mgr",
+      "label": "TASK MGR",
+      "icon": "activity",
+      "color": "mint",
+      "keys": "CTRL+SHIFT+ESC"
+    },
+    "settings": {
+      "name": "Settings",
+      "label": "SETTINGS",
+      "icon": "settings",
+      "color": "gold",
+      "keys": "WIN+I"
+    },
+    "search": {
+      "name": "Search",
+      "label": "SEARCH",
+      "icon": "search",
+      "color": "gold",
+      "keys": "WIN+S"
+    },
+    "back": {
+      "name": "Back",
+      "label": "BACK",
+      "icon": "arrow-left",
+      "color": "blue",
+      "keys": "BACKWARD"
+    },
+    "forward": {
+      "name": "Forward",
+      "label": "FORWARD",
+      "icon": "arrow-right",
+      "color": "blue",
+      "keys": "FORWARD"
+    }
+  },
+  "icons": [
+    "activity",
+    "arrow-down",
+    "arrow-down-to-line",
+    "arrow-left",
+    "arrow-right",
+    "arrow-up",
+    "arrow-up-from-line",
+    "bluetooth",
+    "book-open",
+    "camera",
+    "chart-no-axes-combined",
+    "chevron-down",
+    "chevron-left",
+    "chevron-right",
+    "chevron-up",
+    "chevrons-down",
+    "chevrons-up",
+    "clipboard-list",
+    "clipboard-paste",
+    "clock",
+    "copy",
+    "corner-down-left",
+    "corner-up-left",
+    "cpu",
+    "database",
+    "fan",
+    "file-plus-2",
+    "flame",
+    "folder",
+    "folder-open",
+    "gamepad-2",
+    "gauge",
+    "globe",
+    "gpu",
+    "hard-drive",
+    "headphones",
+    "heart",
+    "house",
+    "keyboard",
+    "laptop",
+    "layout-grid",
+    "maximize-2",
+    "memory-stick",
+    "mic",
+    "minimize-2",
+    "monitor",
+    "moon",
+    "mouse",
+    "music",
+    "palette",
+    "panel-left",
+    "panel-right",
+    "panels-top-left",
+    "pause",
+    "play",
+    "power",
+    "redo-2",
+    "rotate-ccw",
+    "save",
+    "scan",
+    "search",
+    "settings",
+    "skip-back",
+    "skip-forward",
+    "sliders-horizontal",
+    "star",
+    "sun",
+    "sun-dim",
+    "text-select",
+    "thermometer",
+    "undo-2",
+    "video",
+    "volume-1",
+    "volume-2",
+    "volume-x",
+    "wifi",
+    "wind",
+    "wrench",
+    "x",
+    "zap",
+    "zoom-in",
+    "zoom-out"
+  ],
+  "colors": {
+    "blue": "#90d2ff",
+    "purple": "#c8a5ff",
+    "mint": "#65dfb5",
+    "gold": "#f4c36b",
+    "rose": "#ff99b5"
+  },
+  "turns": {
+    "none": "Unassigned",
+    "volume": "Volume",
+    "light0": "Brightness 1",
+    "light1": "Brightness 2",
+    "light2": "Brightness 3",
+    "pages": "Change page",
+    "zoom": "Zoom",
+    "tabs": "Tabs",
+    "tracks": "Tracks",
+    "fine": "Fine volume",
+    "scroll": "Scroll",
+    "history": "Back / forward"
+  }
+}

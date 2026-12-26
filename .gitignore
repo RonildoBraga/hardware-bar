@@ -11,3 +11,5 @@ lhm-sample.json
 mysetup.txt
 LOUPEDECK.md
 .claude/
+deck/node_modules/
+deck/config.local.json

@@ -1,0 +1,230 @@
+{
+  "active": 0,
+  "buttons": {
+    "0": "page-status",
+    "1": "page-charts",
+    "2": "page-windows",
+    "3": "page-edit",
+    "4": "snip",
+    "5": "output",
+    "6": "task-manager",
+    "7": "settings",
+    "home": "panel",
+    "fnL": "prev",
+    "fnR": "next",
+    "knobTR": "reopen",
+    "undo": "undo",
+    "save": "save",
+    "enter": "enter",
+    "keyboard": "keys",
+    "a": "up",
+    "b": "down",
+    "c": "left",
+    "d": "right",
+    "e": "escape",
+    "knobCT": "mute",
+    "knobTL": "night",
+    "knobCL": "reset",
+    "knobBL": "new-tab",
+    "knobCR": "play",
+    "knobBR": "guide"
+  },
+  "turns": {
+    "knobCT": "volume",
+    "knobTR": "history",
+    "knobTL": "light0",
+    "knobBR": "scroll",
+    "knobCL": "zoom",
+    "knobBL": "tabs",
+    "knobCR": "tracks"
+  },
+  "pages": [
+    {
+      "name": "Status",
+      "app": "",
+      "tiles": [
+        {
+          "action": "status-cpu",
+          "span": 2
+        },
+        {
+          "action": "status-gpu",
+          "span": 2
+        },
+        {
+          "action": "status-ram",
+          "span": 2
+        },
+        {
+          "action": "status-vram",
+          "span": 2
+        },
+        {
+          "action": "status-drives",
+          "span": 2
+        },
+        {
+          "action": "status-network",
+          "span": 2
+        }
+      ]
+    },
+    {
+      "name": "Charts",
+      "app": "",
+      "tiles": [
+        {
+          "action": "cpu",
+          "span": 2,
+          "label": "CPU LOAD"
+        },
+        {
+          "action": "gpu",
+          "span": 2,
+          "label": "GPU LOAD"
+        },
+        {
+          "action": "cpu-temp",
+          "span": 2,
+          "label": "CPU TEMP"
+        },
+        {
+          "action": "gpu-temp",
+          "span": 2,
+          "label": "GPU TEMP"
+        },
+        {
+          "action": "ram",
+          "span": 2,
+          "label": "RAM",
+          "icon": "gauge",
+          "color": "blue"
+        },
+        {
+          "action": "arrange"
+        },
+        {
+          "action": "close-charts"
+        }
+      ],
+      "alternateTiles": [
+        {
+          "action": "disk",
+          "span": 2,
+          "label": "DISK BUSY",
+          "icon": "hard-drive",
+          "color": "gold"
+        },
+        {
+          "action": "disk-temps",
+          "span": 2,
+          "label": "DISK TEMP",
+          "icon": "thermometer"
+        },
+        {
+          "action": "cpu-gpu",
+          "span": 2,
+          "label": "CPU+GPU"
+        },
+        {
+          "action": "temps",
+          "span": 2,
+          "label": "ALL TEMPS"
+        },
+        {
+          "action": "net",
+          "span": 2,
+          "label": "NETWORK",
+          "icon": "globe",
+          "color": "mint"
+        },
+        {
+          "action": "arrange"
+        },
+        {
+          "action": "close-charts"
+        }
+      ]
+    },
+    {
+      "name": "Windows",
+      "app": "",
+      "tiles": [
+        {
+          "action": "snap-left"
+        },
+        {
+          "action": "maximize"
+        },
+        {
+          "action": "restore"
+        },
+        {
+          "action": "snap-right"
+        },
+        {
+          "action": "task-view",
+          "span": 2,
+          "label": "Task view"
+        },
+        {
+          "action": "desktop",
+          "span": 2,
+          "label": "Show desktop"
+        },
+        {
+          "action": "explorer",
+          "span": 2,
+          "label": "Files"
+        },
+        {
+          "action": "search",
+          "span": 2,
+          "label": "Search"
+        }
+      ]
+    },
+    {
+      "name": "Edit",
+      "app": "",
+      "tiles": [
+        {
+          "action": "copy",
+          "span": 2,
+          "label": "Copy"
+        },
+        {
+          "action": "paste",
+          "span": 2,
+          "label": "Paste"
+        },
+        {
+          "action": "select",
+          "label": "SELECT ALL"
+        },
+        {
+          "action": "clipboard",
+          "label": "CLIPBOARD"
+        },
+        {
+          "action": "find"
+        },
+        {
+          "action": "redo"
+        },
+        {
+          "action": "top"
+        },
+        {
+          "action": "page-up"
+        },
+        {
+          "action": "page-down"
+        },
+        {
+          "action": "bottom"
+        }
+      ]
+    }
+  ]
+}

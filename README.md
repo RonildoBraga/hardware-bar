@@ -1,8 +1,7 @@
 # hardware-bar
 
-Minimalist always-on-top desktop bar showing CPU/GPU/RAM/SSD/network/brightness live for
-this machine (i7-12700F / RTX 3080 / Crucial T500), plus per-monitor brightness control
-and Windows Night Light toggle — all designed to be driven from a Loupedeck CT.
+Windows tray dashboard for CPU, GPU, RAM, storage, networking, cooling and desktop
+status. The Loupedeck CT bindings also work independently of the dashboard.
 
 ## First-time setup
 
@@ -12,9 +11,123 @@ python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 ```
 
+## Direct USB control for Loupedeck CT
+
+The optional Node 24 bridge uses [loupedeck](https://github.com/foxxyz/loupedeck)
+over USB serial. It selects one CT with USB ID `2ec2:0007`, regardless of COM
+number. It draws its own controls and reads the dashboard's local samples.
+Install once with `npm --prefix deck ci` after the Python setup above.
+
+Open **… → Loupedeck CT** in the dashboard or tray menu to check the active
+page, start USB or stop USB. If the port is busy, stop the bridge before using
+the optional handoff command below.
+
+### Layouts and profiles
+
+The bridge loads `deck/config.local.json` when present and otherwise uses
+`deck/defaults.json`. Future layout changes can be requested in chat. The
+bridge reloads changes while running. Keep the dashboard running for live
+readings and application switching.
+
+Each page fills a 4 × 3 grid. A tile with `"span": 2` covers two adjacent
+touch zones within the same row. Shared `buttons` and `turns` define the
+physical controls, with optional page overrides. Available actions, colors and
+[Lucide](https://lucide.dev/) icon names are in `deck/catalog.json`. Use
+`app` for an optional executable name such as `Code.exe`. An app-specific page
+activates on focus and the previous manual page returns on focus loss.
+
+### Optional PowerShell 7 commands
+
+Run these commands from the project root.
+
+| Command | Effect |
+|---|---|
+| `.\scripts\install\install-ct-autostart.ps1 -Handoff` | Start the tray dashboard and USB bridge at Windows sign-in, with a one-time handoff if the CT is busy |
+| `.\scripts\install\install-ct-autostart.ps1 -Uninstall` | Remove only the CT sign-in shortcut, leaving the running session alone |
+| `.\deck\control.ps1 Start` | Starts the dashboard if needed and connects when the CT is free |
+| `.\deck\control.ps1 Start -Handoff` | If access is denied, stops this session's LogiPluginService once and retries. Other Logitech plugins may pause. |
+| `.\deck\control.ps1 Stop` | Releases USB and leaves the dashboard running |
+| `.\deck\control.ps1 Restore` | Stops the bridge and launches Logitech's plugin service |
+
+The installer adds a shortcut for the current user. It leaves firmware,
+Logitech profiles and Logitech startup entries unchanged.
+While running, it retries the USB connection after a disconnect, including when
+the COM number changes. Check `%TEMP%\hardware-bar-ct-session.log`
+for the handshake and display acknowledgments. For foreground diagnostics with
+the bridge stopped, run `node deck/main.js --trace`. Run `npm --prefix deck test`
+for offline tests.
+
+### CT quick reference
+
+The first four round buttons go straight to a page. The active button lights
+up white. The other four are shortcuts that stay the same on every page.
+
+| Round button | Page | Round button | Shortcut |
+|---|---|---|---|
+| 1 | Status | 5 | Screen snip |
+| 2 | Charts (press again to switch views) | 6 | Switch audio output |
+| 3 | Windows | 7 | Task Manager |
+| 4 | Edit | 8 | Windows Settings |
+
+The Fn keys also step through pages. Press the bottom-right dial to see the
+button guide and tap to dismiss it. Each side display shows the turn action
+above the press label. The bridge uses IDs 0–7 for physical buttons 1–8.
+
+| Dial | Turn | Press |
+|---|---|---|
+| Top left | Main display brightness (index 0) | Night Light (gold when on) |
+| Middle left | Zoom out / in | Reset zoom (Ctrl+0) |
+| Bottom left | Previous / next tab | New tab |
+| Top right | Browser back / forward | Reopen closed tab |
+| Middle right | Previous / next track | Play / pause |
+| Bottom right | Scroll up / down | Button guide |
+| Center wheel | Volume (2 percentage points) | Tap the center to mute / unmute |
+
+| Page | Top row | Middle row | Bottom row |
+|---|---|---|---|
+| Status | CPU and GPU load and temperature | RAM and VRAM usage in percent and GB | P2 and T500 NVMe temperatures, download and upload rates |
+| Charts 1/2 | CPU and GPU load | CPU and GPU temperatures | RAM, Arrange, Close All |
+| Charts 2/2 | Disk activity and temperature | Combined load and all temperatures | Network, Arrange, Close All |
+| Windows | Snap left, maximize, restore or minimize, snap right | Task View, show desktop | File Explorer, Windows Search |
+| Edit | Copy, paste | Select all, clipboard history, find, redo | Document start, page up, page down, document end |
+
+**Status** has six pairs of squares. Each square has its own icon, label
+and live reading inside the physical dividers. Tap either half of a pair for
+the same details on the CT. Tap again, press 1 or press E to return. The
+bottom-left pair shows the Crucial P2 and T500 temperatures in that order.
+Tap either NVMe square for activity and temperature on all four drives,
+including both BX500 SATA SSDs. A dash means that reading is unavailable.
+
+**Charts** opens on the first view. Press round button 2 again to switch
+between the two views. The wheel shows the current view. Each pair shows
+the current reading on the left and a graph of the last 60 samples on the
+right. Tap either half to toggle its floating window. A green dot marks
+open charts. Combined readings match their line colors. The previews use
+the busiest or hottest disk, while the full charts show individual drives.
+**Arrange** groups open charts on the primary monitor without overwriting
+saved positions. **Close All** closes only Hardware Bar chart windows.
+Both controls work across the two views.
+
+**Windows** and **Edit** show wide shortcuts with an icon in the left
+square and the action and key combination in the right square. Both halves
+run the same shortcut.
+
+Home toggles the dashboard. Keyboard jumps to Edit and back. Undo, Save and
+Enter send Ctrl+Z, Ctrl+S and Enter. A/B/C/D are up/down/left/right, and E is
+Escape. Shortcuts go to the focused app and depend on its bindings. The bridge
+skips key and scroll events while a keyboard modifier is held. USB reconnects do not replay
+inputs. The previous layout on this workstation is backed up locally in
+`.charts/ct-before-simplifying.json`.
+
+The official bindings below can be used
+when the USB bridge is stopped.
+
 ## LibreHardwareMonitor (CPU + SSD temps, CPU power, fan tachos)
 
-LHM provides CPU package temp/power and the disk temps/activity the bar shows.
+Hardware Bar reads the P2 and T500 directly from Windows by model ID, even
+when a drive has no letter. It checks composite temperature every five seconds
+and activity on each poll. LHM supplies fallback readings for these drives,
+the SATA temperatures and activity, and CPU package temperature and power.
 It needs admin rights (CPU MSR access) and its HTTP remote server on port 8085.
 
 **One-time LHM settings** — launch `vendor\LibreHardwareMonitor\LibreHardwareMonitor.exe`
@@ -35,13 +148,26 @@ elevated silently, no UAC prompt.
 
 ## Startup model
 
-Nothing in this project auto-starts on login. Everything is manual or
-lazy-launched:
+The optional CT installer puts **Hardware Bar CT** in the current user's
+Windows Startup folder. It runs `.venv\Scripts\pythonw.exe -m bar --ct-startup`
+from the project folder at sign-in. Keep Node on the Windows PATH. The
+dashboard starts in the tray. Home opens it. Running the shortcut a second
+time leaves the dashboard visibility and the existing USB connection alone.
+
+Use `-Handoff` on a machine where Logitech's plugin service claims the CT.
+If the port denies access during initial connection, the bridge stops the
+installed LogiPluginService in the current session once and retries. Other
+Logitech plugins may pause briefly. Options+ can restart the service.
+The bridge waits for USB enumeration if the CT is absent at sign-in.
+Reinstall the shortcut without `-Handoff` to disable that behavior. To return
+to the official controller, remove the shortcut and run
+`.\deck\control.ps1 Restore`.
 
 | Component              | How it starts                                                                                   |
 |------------------------|-------------------------------------------------------------------------------------------------|
-| Hardware bar + charts  | Manual — `scripts\launchers\run.bat` (or a Loupedeck key bound to `pythonw -m bar`)             |
-| Brightness daemon      | Auto — `brightness.client` spawns it the first time a dial press finds it unreachable           |
+| Dashboard and CT | Sign-in shortcut if installed, or start manually with `.\deck\control.ps1 Start` |
+| Charts | Tap a graph on the Charts page to open or close a chart |
+| Brightness daemon | The CT sign-in launcher requests the current brightness. The client starts the daemon if needed, including on the first manual dial adjustment. |
 | LibreHardwareMonitor   | Auto — the bar's Poller calls `schtasks /Run` the first time `localhost:8085` is unreachable    |
 
 Only LHM needs a one-time admin install (see *Register the on-demand task*
@@ -62,12 +188,16 @@ Manual run:
 scripts\launchers\run.bat       # or: .venv\Scripts\pythonw.exe -m bar
 ```
 
-- **Left-click + drag** to reposition. Position persists in `config.local.json`.
-- **Right-click** for an exit menu.
-- LHM missing → CPU/SSD fields show `--`. Everything non-LHM still works.
-- Brightness daemon missing → `BRI` field disappears silently.
-- Night Light registry key absent → `NL` field disappears silently.
-- Audio subsystem unreachable → `VOL`/`OUT` fields disappear silently.
+- Click the chip in the notification area or run the launcher again to show or hide
+  the panel. Esc and × hide it. Sampling continues until Ctrl+Q or Quit in the menu.
+- Pin to keep the panel visible when another app gets focus. Drag the header to
+  pin and move it. The position is saved in `.charts/hardware.json`.
+- Ctrl+1 through Ctrl+4 select Overview, Cooling, Storage and Desktop.
+  The … menu switches between light and dark themes.
+- Missing values appear as a dash or “No sensor data”. Storage uses model names.
+  The two BX500 numbers reflect sensor enumeration order, not Windows drive letters.
+- After quitting the dashboard, run `.venv\Scripts\pythonw.exe -m bar --classic`
+  to use the original single-line bar. Its position stays in `config.local.json`.
 
 ## Brightness control
 
@@ -333,6 +463,7 @@ hardware-bar/
 │   │   └── meross-debug.bat                   visible-console meross CLI
 │   └── install/                               one-time installers
 │       ├── register-lhm-task.bat / .ps1       admin on-demand task for LHM (no autostart)
+│       ├── install-ct-autostart.ps1            per-user tray dashboard and direct CT startup
 │       ├── install-bar-autostart.bat / .ps1   user Startup shortcut for the bar (legacy)
 │       └── install-brightness-daemon-autostart.bat / .ps1   ditto for the daemon (legacy)
 │

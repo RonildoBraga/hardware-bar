@@ -3,7 +3,8 @@
 Data sources:
     - psutil       -> CPU %, RAM, network
     - pynvml       -> GPU %, GPU temp, VRAM (RTX 3080)
-    - LHM HTTP     -> CPU package temp, NVMe SSD temp (requires LibreHardwareMonitor
+    - Windows      -> NVMe drive temperatures and activity
+    - LHM HTTP     -> CPU package temp, SATA SSD temp (requires LibreHardwareMonitor
                       running with "Remote Web Server" enabled on port 8085)
 """
 
@@ -32,6 +33,8 @@ if __name__ == "__main__" and __package__ in (None, ""):
 
 import audio
 import nightlight
+from bar.deck import Profiles, start_at_login
+from bar.nvme import NvmeSensors
 from PyQt6.QtCore import Qt, QTimer, QPoint, QObject, QThread, pyqtSignal, pyqtSlot, QMetaObject
 from PyQt6.QtGui import QAction, QFont, QFontDatabase
 from PyQt6.QtWidgets import QApplication, QLabel, QMenu, QWidget, QHBoxLayout
@@ -60,20 +63,21 @@ BRIGHTNESS_TIMEOUT_S = 0.15  # fail fast if daemon is down/slow
 BRIGHTNESS_DISPLAY_ORDER: list[int] = [1, 0, 2]
 
 # Per-drive config.
-# psutil reports disks as PhysicalDrive<N>. LHM reports them by model name;
-# when two drives share a model (the BX500s), `lhm_index` picks the Nth match
+# Windows and LHM identify disks by model name.
+# When two drives share a model (the BX500s), `lhm_index` picks the Nth match
 # in tree-order (0 = first, 1 = second).
 @dataclass
 class DiskSpec:
     label: str
     lhm_model: str
     lhm_index: int = 0
+    nvme: bool = False
 
 DISKS: list[DiskSpec] = [
-    DiskSpec("C", "CT1000P2SSD8",    0),  # P2 NVMe (OS)
-    DiskSpec("D", "CT2000T500SSD8",  0),  # T500 NVMe
-    DiskSpec("E", "CT2000BX500SSD1", 0),  # BX500 SATA #1
-    DiskSpec("F", "CT2000BX500SSD1", 1),  # BX500 SATA #2
+    DiskSpec("P2", "CT1000P2SSD8", nvme=True),  # OS
+    DiskSpec("T500", "CT2000T500SSD8", nvme=True),
+    DiskSpec("BX500-1", "CT2000BX500SSD1", 0),  # BX500 SATA #1
+    DiskSpec("BX500-2", "CT2000BX500SSD1", 1),  # BX500 SATA #2
 ]
 
 # Motherboard fan wiring (Nuvoton NCT6798D on this B660-I).
@@ -105,6 +109,8 @@ class DiskReading:
 
 @dataclass
 class Sample:
+    ct_profile: str = ""
+    lhm_cached: bool = False
     cpu_pct: float | None = None
     cpu_temp_c: float | None = None
     cpu_power_w: float | None = None
@@ -204,6 +210,7 @@ class Poller:
         self._last_net_t = time.monotonic()
 
         self._cpu_utility = CpuUtility()
+        self._nvme = NvmeSensors({d.lhm_model: d.label for d in DISKS if d.nvme})
 
         # LHM auto-spawn: set once per Poller lifetime on first unreachable
         # LHM, so we don't spam schtasks every second.
@@ -251,7 +258,7 @@ class Poller:
         except Exception:
             pass
 
-        # initialise disk readings (temp + activity are filled from LHM below)
+        # Initialise drives in fixed order for the CT, dashboard and charts.
         s.disks = [DiskReading(label=spec.label) for spec in DISKS]
 
         # gpu via nvml
@@ -305,10 +312,21 @@ class Poller:
             self._apply_lhm_readings(s, parsed)
         except (requests.RequestException, ValueError) as e:
             if self._apply_cached_lhm_readings(s):
+                s.lhm_cached = True
                 self._log_lhm_failure("using cached LHM readings", e)
             else:
                 self._log_lhm_failure("no cached LHM readings available", e)
             self._maybe_start_lhm()
+
+        # Some storage controllers expose the NVMe drives only through Windows.
+        # Keep LHM's value for any field the driver cannot supply.
+        native = self._nvme.sample()
+        for disk in s.disks:
+            temp, activity = native.get(disk.label, (None, None))
+            if temp is not None:
+                disk.temp_c = temp
+            if activity is not None:
+                disk.activity_pct = activity
 
         return s
 
@@ -681,6 +699,7 @@ class PollWorker(QObject):
     def __init__(self) -> None:
         super().__init__()
         self._poller: Poller | None = None
+        self._profiles = Profiles()
         self._timer: QTimer | None = None
 
     @pyqtSlot()
@@ -698,6 +717,7 @@ class PollWorker(QObject):
 
     def _poll(self) -> None:
         sample = self._poller.sample()
+        sample.ct_profile = self._profiles.current()
         publish_sample(sample)  # off-thread file write so bar.charts can subscribe
         self.sampled.emit(sample)
 
@@ -792,13 +812,24 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     single = SingleInstance("hardware-bar", log)
-    if single.signal_existing():
+    startup = "--ct-startup" in sys.argv
+    if startup:
+        start_at_login(handoff="--handoff" in sys.argv)
+    # A delayed or repeated Startup shortcut must leave the existing panel alone.
+    if single.signal_existing(b"ping" if startup else b"close"):
         return 0
 
-    bar = Bar()
-    single.become_primary(bar.close)
+    if "--classic" in sys.argv:
+        bar = Bar()
+        single.become_primary(bar.close)
+    else:
+        from bar.dashboard import Dashboard
+        app.setQuitOnLastWindowClosed(False)
+        bar = Dashboard(PollWorker(), DISKS)
+        single.become_primary(bar.toggle, toggle_only=True)
     app.aboutToQuit.connect(bar.shutdown)
-    bar.show()
+    if not startup or "--classic" in sys.argv:
+        bar.show()
     return app.exec()
 
 
