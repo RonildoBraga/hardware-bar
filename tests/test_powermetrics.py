@@ -68,11 +68,16 @@ class WriteTests(unittest.TestCase):
         self.out.symlink_to(victim)
         return victim
 
-    def test_writes_world_readable_json(self):
+    def test_writes_json(self):
         powermetrics_daemon._write({"gpu_pct": 12.5})
         self.assertEqual(json.loads(self.out.read_text())["gpu_pct"], 12.5)
+
+    @unittest.skipUnless(os.name == "posix", "Unix file mode")
+    def test_sample_is_world_readable(self):
+        powermetrics_daemon._write({"gpu_pct": 12.5})
         self.assertEqual(stat.S_IMODE(self.out.stat().st_mode), 0o644)
 
+    @unittest.skipUnless(os.name == "posix", "Unix daemon symlink handling")
     def test_does_not_follow_planted_symlinks(self):
         victim = self._plant_symlinks()
         powermetrics_daemon._write({"gpu_pct": 12.5})

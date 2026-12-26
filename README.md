@@ -1,13 +1,11 @@
 # hardware-bar
 
-Minimalist always-on-top desktop bar showing CPU/GPU/RAM/SSD/network/brightness live,
-plus per-monitor brightness control, blue-light-reduction toggle, audio control, and
-smart-plug control — all designed to be driven from a Loupedeck CT.
+Hardware Bar displays live hardware readings on Windows and Apple Silicon Macs.
+Windows starts with a tray dashboard and supports direct USB control of the
+Loupedeck CT. macOS starts with a floating bar and supports Loupedeck commands
+through shell scripts. Both platforms include live charts, display brightness,
+audio and blue-light controls.
 
-Runs on **Windows** (i7-12700F / RTX 3080 / Crucial T500) and **macOS** (Apple Silicon)
-from a single, shared codebase. Each OS-specific capability has a platform backend
-selected at runtime via `sys.platform`; anything a backend can't supply on a given
-machine renders as `--` (or is hidden) rather than failing.
 
 ## Platform support
 
@@ -19,7 +17,7 @@ machine renders as `--` (or is hidden) rather than failing.
 | Blue-light toggle                 | Night Light (registry blob)               | Night Shift (`nightlight` CLI, brew)                   |
 | External display brightness       | DDC/CI (monitorcontrol) + HDR SDRWhiteLevel | `m1ddc` (brew)                                        |
 | Built-in display brightness       | n/a                                       | DisplayServices (private framework, ctypes — no install) |
-| CPU/SSD temperature               | LibreHardwareMonitor HTTP                 | IOKit IOHID sensors (ctypes — **no sudo**)             |
+| CPU/SSD temperature               | LibreHardwareMonitor and Windows NVMe sensors | IOKit IOHID sensors (ctypes — **no sudo**)             |
 | Fan RPM                           | LibreHardwareMonitor HTTP                 | AppleSMC IOConnect (ctypes — **no sudo**)              |
 | GPU load · CPU/GPU power          | pynvml + LibreHardwareMonitor             | `powermetrics` privileged daemon (one-time sudo install) |
 | Smart plugs (Meross) · LAN scan   | cloud / mDNS+SSDP (cross-platform)        | same                                                   |
@@ -40,7 +38,7 @@ python -m venv .venv
 
 ## First-time setup — macOS
 
-Use Python 3.13 (3.14 has no PyQt6 wheels yet):
+The following setup uses Python 3.13.
 
 ```
 cd ~/Developer/mac-bar
@@ -117,14 +115,253 @@ Thin wrappers are provided in `scripts/launchers/mac/` (`brightness.sh`, `audio.
 `nightlight.sh`, `charts.sh`, `meross.sh`, and `run.command`) if you'd rather bind to a
 script than a python invocation.
 
-> The sections below document the **Windows** implementation details. On macOS
-> these capabilities use native frameworks/CLIs instead — see *Platform support*
-> and *First-time setup — macOS* above; the `python -m <module>` CLIs are
-> identical (swap `.venv\Scripts\python.exe` for `.venv/bin/python`).
+## Direct USB control for Loupedeck CT on Windows
 
-## LibreHardwareMonitor — Windows (CPU + SSD temps, CPU power, fan tachos)
+The optional Node 24 bridge uses [loupedeck](https://github.com/foxxyz/loupedeck)
+over USB serial. It selects one CT with USB ID `2ec2:0007`, regardless of COM
+number. It draws its own controls and reads the dashboard's local samples.
+Install once with `npm --prefix deck ci` after the Python setup above.
 
-LHM provides CPU package temp/power and the disk temps/activity the bar shows.
+Open **… → Loupedeck CT** in the dashboard or tray menu to check the active
+page, start USB or stop USB. If the port is busy, the bridge retries automatically
+when the other controller releases it.
+
+For **Logi Options+** users, the plugin service can claim the CT even after
+uninstalling the standalone Loupedeck app. If you use Hardware Bar exclusively
+for the CT, open **Options+ → Settings → Logi Services**, turn off **Run Logi
+Plugin Service in the background**, then close the Options+ window. Opening the
+window can temporarily start the service again. If you reconnect the CT while
+the window is open and see *Port busy*, close the window.
+
+This setting is shared. Check for [Actions Ring, Marketplace plugins or MX
+Creative Console dependencies](https://support.logi.com/hc/en-in/articles/31987211971991-What-is-Logi-Plugin-Service-LPS-in-Logi-Options)
+before turning it off. Keep the Options+ agent and updater enabled for other devices.
+
+### Layouts and profiles
+
+The bridge loads `deck/config.local.json` when present and otherwise uses
+`deck/defaults.json`. Future layout changes can be requested in chat. The
+bridge reloads changes while running. Keep the dashboard running for live
+readings and application switching.
+
+Each page fills a 4 × 3 grid. A tile with `"span": 2` covers two adjacent
+touch zones within the same row. Shared `buttons` and `turns` define the
+physical controls, with optional page overrides. Available actions, colors and
+[Lucide](https://lucide.dev/) icon names are in `deck/catalog.json`. Use
+`app` for an optional executable name such as `Code.exe`. An app-specific page
+activates on focus and the previous manual page returns on focus loss.
+
+### Optional PowerShell 7 commands
+
+Run these commands from the project root.
+
+| Command | Effect |
+|---|---|
+| `.\scripts\install\install-ct-autostart.ps1` | Install or update the current user's CT sign-in task and migrate this checkout's old CT shortcut |
+| `.\scripts\install\install-ct-autostart.ps1 -Uninstall` | Remove the CT sign-in task and any matching legacy CT shortcut, leaving the running session alone |
+| `.\deck\control.ps1 Start` | Starts the dashboard if needed and connects when the CT is free |
+| `.\deck\control.ps1 Start -Gaming` | Start a stopped bridge directly on Gaming for this launch |
+| `.\deck\control.ps1 Stop` | Releases USB and leaves the dashboard running |
+
+The installer leaves firmware, Logitech profiles and Options+ settings unchanged.
+The bridge retries the USB connection after a disconnect, including when
+the COM number changes. Check `%TEMP%\hardware-bar-ct-session.log`
+for the handshake and display acknowledgments. For foreground diagnostics with
+the bridge stopped, run `node deck/main.js --trace`. Run `npm --prefix deck test`
+for offline tests.
+
+### CT quick reference
+
+The first four round buttons go straight to a page. The active button lights
+up white. Button 8 toggles [tiling mode](#tiling-mode) on the active monitor.
+Button 6 always switches audio output. Buttons 5 and 7 and the dials below
+show their normal assignments.
+
+| Round button | Page | Round button | Shortcut |
+|---|---|---|---|
+| 1 | Status | 5 | [Gaming mode](#gaming-mode) on or off |
+| 2 | Charts (press again to switch views) | 6 | Switch audio output |
+| 3 | Windows | 7 | Task Manager |
+| 4 | Edit | 8 | Tile windows or restore their original positions |
+
+The Fn keys step through pages 1–4. Press the bottom-right dial to see the
+button guide and tap to dismiss it. Each side display shows the turn action
+above the press label. The bridge uses IDs 0–7 for physical buttons 1–8.
+
+| Dial | Turn | Press |
+|---|---|---|
+| Top left | Main display brightness (index 0) | Night Light (gold when on) |
+| Middle left | Zoom out / in | Reset zoom (Ctrl+0) |
+| Bottom left | Previous / next tab | New tab |
+| Top right | Browser back / forward | Reopen closed tab |
+| Middle right | Previous / next track | Play / pause |
+| Bottom right | Scroll up / down | Button guide |
+| Center wheel | Volume (2 percentage points) | Tap the center to mute / unmute |
+
+| Page | Top row | Middle row | Bottom row |
+|---|---|---|---|
+| Status | CPU and GPU load and temperature | RAM and VRAM usage in percent and GB | P2 and T500 NVMe temperatures, download and upload rates |
+| Charts 1/2 | CPU and GPU load | CPU and GPU temperatures | RAM, Arrange, Close All |
+| Charts 2/2 | Disk activity and temperature | Combined load and all temperatures | Network, Arrange, Close All |
+| Windows | Snap left, maximize, restore or minimize, snap right | Task View, show desktop | Files, Settings, Search, Snip |
+| Edit | Copy, paste | Select all, clipboard history, find, redo | Document start, page up, page down, document end |
+| Gaming | FPS, 1% low, frame time and 6-second graph | GPU and CPU load and temperature | VRAM usage and pressure, RAM, GPU and CPU power |
+
+**Status** has six pairs of squares. Each square has its own icon, label
+and live reading inside the physical dividers. Tap either half of a pair for
+the same details on the CT. Tap again, press 1 or press E to return. The
+bottom-left pair shows the Crucial P2 and T500 temperatures in that order.
+Tap either NVMe square for activity and temperature on all four drives,
+including both BX500 SATA SSDs. A dash means that reading is unavailable.
+
+**Charts** opens on the first view. Press round button 2 again to switch
+between the two views. The wheel shows the current view. Each pair shows
+the current reading on the left and a graph of the last 60 samples on the
+right. Tap either half to toggle its floating window. A green dot marks
+open charts. Combined readings match their line colors. The previews use
+the busiest or hottest disk, while the full charts show individual drives.
+**Arrange** groups open charts on the primary monitor without overwriting
+saved positions. **Close All** closes only Hardware Bar chart windows.
+Both controls work across the two views.
+
+### Gaming mode
+
+Focus a game and press **5**. The wheel compares FPS to a **60 FPS** target
+for FlightSimulator2024.exe and FlightSimulator.exe. Other apps use the
+primary display refresh rate (120 Hz here). Green means at least 95% of
+target, amber at least 75%, pink below that. The reference leaves the game
+and monitor settings unchanged. Turn for volume or tap to mute. The gauge
+returns after 2.5 seconds. Press **5** again to return, or **1–4** to leave.
+While tiling, **5** stays Solo. Exit tiling with **8** first.
+
+**After loading**, tap FPS or 1% LOW, then **RESET** in the third square of
+the top row. CLEARED confirms a fresh frame history and power peaks. Tap
+Back or press E to return. The game keeps focus. The FPS lows need 100 and
+1,000 fresh frames to appear. Power peaks start on entering Gaming or reset.
+
+Tap either square in any pair for details. Tap again outside RESET or press E
+to return. System sensors continue without frame data.
+
+- **Frame time** expands to 24 seconds of history. Each bar shows the worst
+  frame in 100 ms. The gold line is the budget (16.7 ms at 60 FPS). Pink
+  bars mark the onset of hitches. A frame must take at least 50 ms and
+  exceed twice the median of the preceding 15 frames (minimum five).
+  Consecutive qualifying frames count as one hitch.
+- **VRAM** shows usage in GB and as a percentage of graphics memory.
+  The meter turns amber at 80% and pink at 90%. Tap for used, free and total
+  memory alongside system RAM. These thresholds are usage indicators.
+- **CPU load** uses the dashboard's Windows processor utility, bounded to
+  0–100% on Gaming. The original counter remains available to charts.
+  Tap for clock, temperature, watts and per-core loads (grouped above 16 cores).
+
+The bridge starts a separate worker only on this page. It reads NVIDIA
+FrameView's per-frame pipe and selects the busiest swap chain of the
+foreground process, skipping the desktop, common browsers and launchers.
+Check the app name on the wheel. Other graphics apps can also produce
+frames. FPS uses the last second of intervals between presents. The simulator
+can report slow loading screens once five intervals arrive. Average,
+hitches, worst frame and lows use up to 60 seconds in memory. Lows convert
+the mean of the slowest 1% and 0.1% of frame times to FPS after 100 and
+1,000 frames respectively. A dash indicates missing or insufficient data.
+Focus changes reset frame history. No overlay, injection or session files.
+
+**FrameView setup on a new checkout** requires x64 Python, the installed
+NVIDIA FrameView SDK with its Public_Release headers and libraries, and
+Visual Studio C++ x64 build tools. Run
+`.\scripts\install\build-ct-frameview.ps1` from the project root with Gaming
+closed. The script builds a local DLL under `vendor/ct-frameview` without
+copying the SDK. Reopen Gaming to retry if the wheel says FPS unavailable.
+The tag `ct-pre-gaming-v1` is the last build before Gaming mode.
+
+### Tiling mode
+
+Focus the window you want to give the most space, then press **8**. The CT
+opens the tiling controls on page **3** and button 8 turns green. Press **8**
+again to restore each window's original size, position and maximized state.
+**Keep** exits with the current arrangement instead. The other pages remain
+available. Return to the tiling controls with button **3**.
+
+| Control | While 8 is green |
+|---|---|
+| 5 | Toggle Solo, filling the work area while keeping the taskbar visible |
+| 6 | Switch audio output, as on every page |
+| 7 | Promote the focused window to the main position |
+| 8 | Restore original positions and exit tiling |
+| A / B / C / D | Focus up / down / left / right |
+| Hold either Fn and press A / B / C / D | Swap windows in that direction |
+| E | Reset proportions and gaps |
+| Middle left dial | Resize the focused column. Press to reset widths |
+| Bottom left dial | Resize a window within a vertical stack. Press to reset heights |
+| Top right dial | Cycle focus. Press to promote |
+| Middle right dial | Adjust gaps in pixels. Press to reset to 10 px |
+
+Tap **Center**, **Stack**, **Grid** or **Columns** in the top row of the
+tiling touchscreen to switch layouts. Center puts the main window in the
+middle with stacks to either side. With two windows, Center and Stack use a
+60/40 split. Grid shares rows and columns. Columns gives each app its own
+full-height strip. A single window occupies the available area.
+
+**Prev** and **Next** cycle focus. **Float** releases the current app to
+its original position. Focus it and tap **Rejoin** to tile it again.
+**Re-fit** reapplies the layout after a manual move. **Snip** captures a
+region, **Balance** resets sizes and gaps, and **Undo** steps back through
+recent layout adjustments. A change in the set of tiled windows clears
+that undo history. Brightness, scrolling, volume and the guide remain available.
+
+The session follows the monitor where you started. It leaves other displays,
+minimized windows, dialogs, overlays and Hardware Bar charts alone. New
+resizable windows join automatically. Apps with large minimum sizes can force
+overlap. If the wheel shows **Size limit**, try a different layout or float
+an app. A bridge stop or USB disconnect requests restoration. Snapshots live
+only in the worker's memory and cannot survive a forced worker termination.
+
+The annotated tag `ct-pre-tiling-v1` marks the last working
+pre-tiling build. To try that version with a clean checkout, stop the
+bridge, run `git switch --detach ct-pre-tiling-v1` and restart the bridge.
+Return with `git switch main` while the bridge is stopped.
+The stock profile is versioned in `deck/defaults.json`. A local profile
+overrides it, so keep any custom profile backed up separately.
+
+**Windows** and **Edit** show wide shortcuts with an icon in the left
+square and the action and key combination in the right square. Both halves
+run the same shortcut.
+
+Home toggles the dashboard. Keyboard jumps to Edit and back. Undo, Save and
+Enter send Ctrl+Z, Ctrl+S and Enter. A/B/C/D are up/down/left/right, and E is
+Escape. Shortcuts go to the focused app and depend on its bindings. The bridge
+skips key and scroll events while a keyboard modifier is held. USB reconnects do not replay
+inputs.
+
+The official bindings below can be used
+when the USB bridge is stopped.
+
+### Restore the stable CT setup
+
+The annotated tag `ct-stable-v1` preserves the reboot-tested direct USB setup,
+including the six modes, button 5 for Gaming, button 8 for Tiling, the
+sign-in task installer and the [quick guide](output/pdf/Loupedeck%20CT%20-%20Quick%20Guide.pdf).
+
+1. Exit Tiling so windows return to their original positions. Stop the bridge
+   with `.\deck\control.ps1 Stop`, then choose **Quit hardware monitor** in the
+   tray menu.
+2. Run `git fetch origin tag ct-stable-v1` to retrieve the milestone.
+   Save any local work and check `git status`. Move any `deck/config.local.json`
+   override aside so the saved `deck/defaults.json` takes effect.
+3. With a clean working tree, run `git switch -c restore-ct-stable-v1 ct-stable-v1`
+   from the project root. Use a new branch name if that branch already exists.
+4. On the original PC, keep the existing Python environment, Node dependencies
+   and FrameView DLL. On a new checkout, follow the Windows setup
+   and Gaming Mode build instructions. Machine-specific settings and the
+   compiled DLL stay outside Git. Keep the Options+ background plugin switch off.
+5. Run `.\scripts\install\install-ct-autostart.ps1` and sign in again, or
+   run the **Hardware Bar CT** task in Task Scheduler to start immediately.
+
+## LibreHardwareMonitor on Windows (CPU and SSD temperatures, power and fans)
+
+Hardware Bar reads the P2 and T500 directly from Windows by model ID, even
+when a drive has no letter. It checks composite temperature every five seconds
+and activity on each poll. LHM supplies fallback readings for these drives,
+the SATA temperatures and activity, and CPU package temperature and power.
 It needs admin rights (CPU MSR access) and its HTTP remote server on port 8085.
 
 **One-time LHM settings** — launch `vendor\LibreHardwareMonitor\LibreHardwareMonitor.exe`
@@ -143,15 +380,25 @@ LHM never starts on its own. What it buys you is the permission grant: the
 bar can fire `schtasks /Run /TN LibreHardwareMonitor` and LHM launches
 elevated silently, no UAC prompt.
 
-## Startup model
+## Windows startup model
 
-Nothing in this project auto-starts on login. Everything is manual or
-lazy-launched:
+The optional CT installer registers `Hardware Bar CT - <user SID>` in
+Windows Task Scheduler. It runs `.venv\Scripts\pythonw.exe -m bar --ct-startup`
+from this checkout at the current user's sign-in, with normal permissions
+and no configured delay. Keep Node on the Windows PATH. The launcher starts
+USB before loading Qt. The dashboard starts in the tray. Home opens it.
+Repeated launches leave the dashboard visibility and existing bridge alone.
+
+The bridge waits for a single CT to become available and never stops another
+app to open the port. To return control to Logitech, uninstall the sign-in
+task, run `.\deck\control.ps1 Stop` and re-enable the background plugin service
+in Options+ if you previously switched it off.
 
 | Component              | How it starts                                                                                   |
 |------------------------|-------------------------------------------------------------------------------------------------|
-| Hardware bar + charts  | Manual — `scripts\launchers\run.bat` (or a Loupedeck key bound to `pythonw -m bar`)             |
-| Brightness daemon      | Auto — `brightness.client` spawns it the first time a dial press finds it unreachable           |
+| Dashboard and CT | Sign-in task if installed, or start manually with `.\deck\control.ps1 Start` |
+| Charts | Tap a graph on the Charts page to open or close a chart |
+| Brightness daemon | The CT sign-in launcher requests the current brightness. The client starts the daemon if needed, including on the first manual dial adjustment. |
 | LibreHardwareMonitor   | Auto — the bar's Poller calls `schtasks /Run` the first time `localhost:8085` is unreachable    |
 
 Only LHM needs a one-time admin install (see *Register the on-demand task*
@@ -172,12 +419,16 @@ Manual run:
 scripts\launchers\run.bat       # or: .venv\Scripts\pythonw.exe -m bar
 ```
 
-- **Left-click + drag** to reposition. Position persists in `config.local.json`.
-- **Right-click** for an exit menu.
-- LHM missing → CPU/SSD fields show `--`. Everything non-LHM still works.
-- Brightness daemon missing → `BRI` field disappears silently.
-- Night Light registry key absent → `NL` field disappears silently.
-- Audio subsystem unreachable → `VOL`/`OUT` fields disappear silently.
+- Click the chip in the notification area or run the launcher again to show or hide
+  the panel. Esc and × hide it. Sampling continues until Ctrl+Q or Quit in the menu.
+- Pin to keep the panel visible when another app gets focus. Drag the header to
+  pin and move it. The position is saved in `.charts/hardware.json`.
+- Ctrl+1 through Ctrl+4 select Overview, Cooling, Storage and Desktop.
+  The … menu switches between light and dark themes.
+- Missing values appear as a dash or “No sensor data”. Storage uses model names.
+  The two BX500 numbers reflect sensor enumeration order, not Windows drive letters.
+- After quitting the dashboard, run `.venv\Scripts\pythonw.exe -m bar --classic`
+  to use the original single-line bar. Its position stays in `config.local.json`.
 
 ## Brightness control
 
@@ -413,7 +664,11 @@ hardware-bar/  (cloned as mac-bar/ on macOS)
 ├── _common.py                                shared helpers + IS_WINDOWS/IS_MACOS flags
 ├── config.local.json                         saved bar position (gitignored)
 │
-├── bar/                                       always-on-top bar + live charts
+├── deck/                                      Windows CT bridge, layouts and input workers
+├── bar/                                       dashboard, floating bar and live charts
+│   ├── dashboard.py                           Windows tray dashboard
+│   ├── deck.py                                Windows CT startup and app profiles
+│   ├── nvme.py                                Windows NVMe sensor queries
 │   ├── __main__.py                            `python -m bar`
 │   ├── main.py                                Qt UI, Poller, render (cross-platform)
 │   ├── model.py                               Sample/DiskReading + LHM JSON parser (pure)
@@ -462,7 +717,10 @@ hardware-bar/  (cloned as mac-bar/ on macOS)
 │   └── install/                               one-time installers
 │       ├── register-lhm-task.bat / .ps1       admin on-demand task for LHM (Windows)
 │       ├── install-powermetrics-daemon.sh     LaunchDaemon for GPU%/power (macOS)
-│       └── install-*-autostart.bat / .ps1     legacy Windows Startup shortcuts
+│       ├── build-ct-frameview.ps1             local Windows Gaming Mode DLL
+│       ├── install-ct-autostart.ps1            per-user tray dashboard and direct CT startup
+│       ├── install-bar-autostart.bat / .ps1   user Startup shortcut for the bar (legacy)
+│       └── install-brightness-daemon-autostart.bat / .ps1   ditto for the daemon (legacy)
 │
 └── vendor/
     └── LibreHardwareMonitor/                  vendored LHM (gitignored, Windows)

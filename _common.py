@@ -98,11 +98,18 @@ def save_window_pos(path: Path, widget) -> None:
 
 
 def load_window_pos(path: Path, widget, fallback_xy: tuple[int, int]) -> None:
+    from PyQt6.QtWidgets import QApplication
+    from PyQt6.QtCore import QRect
+
     try:
         cfg = json.loads(path.read_text())
-        widget.move(cfg["x"], cfg["y"])
-    except (OSError, ValueError, KeyError):
-        widget.move(*fallback_xy)
+        header = QRect(cfg["x"], cfg["y"], min(widget.width(), 160), 24)
+        if any(s.availableGeometry().contains(header) for s in QApplication.screens()):
+            widget.move(header.topLeft())
+            return
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        pass
+    widget.move(*fallback_xy)
 
 
 class SingleInstance:
@@ -117,20 +124,21 @@ class SingleInstance:
         self._log = log
         self._server = None
 
-    def signal_existing(self) -> bool:
+    def signal_existing(self, message: bytes = b"close") -> bool:
         from PyQt6.QtNetwork import QLocalSocket
         sock = QLocalSocket()
         sock.connectToServer(self._name)
         if not sock.waitForConnected(500):
             return False
-        sock.write(b"close")
+        sock.write(message)
         sock.flush()
         sock.waitForBytesWritten(500)
         sock.disconnectFromServer()
         sock.waitForDisconnected(500)
         return True
 
-    def become_primary(self, on_close: Callable[[], None]) -> None:
+    def become_primary(self, on_close: Callable[[], None], *, toggle_only=False,
+                       on_message: Callable[[str], None] | None = None) -> None:
         from PyQt6.QtNetwork import QLocalServer
         from PyQt6.QtWidgets import QApplication
         QLocalServer.removeServer(self._name)
@@ -143,10 +151,14 @@ class SingleInstance:
         def _on_new_connection() -> None:
             while self._server is not None and self._server.hasPendingConnections():
                 conn = self._server.nextPendingConnection()
-                conn.waitForReadyRead(500)
+                if not conn.bytesAvailable():
+                    conn.waitForReadyRead(500)
                 msg = bytes(conn.readAll()).decode("utf-8", "ignore")
                 conn.disconnectFromServer()
-                if "close" in msg:
+                if msg == "close":
+                    if toggle_only:
+                        on_close()
+                        continue
                     try:
                         self._server.close()
                     except Exception:
@@ -157,5 +169,7 @@ class SingleInstance:
                     app = QApplication.instance()
                     if app is not None:
                         app.quit()
+                elif on_message is not None:
+                    on_message(msg)
 
         self._server.newConnection.connect(_on_new_connection)

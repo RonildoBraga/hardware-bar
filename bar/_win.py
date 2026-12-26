@@ -24,6 +24,7 @@ import psutil
 import pynvml
 import requests
 
+from .nvme import NvmeSensors
 from .model import (
     AIO_FAN_NUMBER,
     CASE_FAN_NUMBERS,
@@ -111,6 +112,7 @@ class WindowsBackend:
             self._gpu_handle = None
 
         self._cpu_utility = CpuUtility()
+        self._nvme = NvmeSensors({d.lhm_model: d.label for d in DISKS if d.nvme})
 
         # LHM auto-spawn: set once per backend lifetime on first unreachable
         # LHM, so we don't spam schtasks every second.
@@ -170,10 +172,21 @@ class WindowsBackend:
             self._apply_lhm_readings(s, parsed)
         except (requests.RequestException, ValueError) as e:
             if self._apply_cached_lhm_readings(s):
+                s.lhm_cached = True
                 self._log_lhm_failure("using cached LHM readings", e)
             else:
                 self._log_lhm_failure("no cached LHM readings available", e)
             self._maybe_start_lhm()
+
+        # Some storage controllers expose the NVMe drives only through Windows.
+        # Keep LHM's value for any field the driver cannot supply.
+        native = self._nvme.sample()
+        for disk in s.disks:
+            temp, activity = native.get(disk.label, (None, None))
+            if temp is not None:
+                disk.temp_c = temp
+            if activity is not None:
+                disk.activity_pct = activity
 
     def _apply_lhm_readings(self, sample: Sample, parsed: _LhmReadings) -> None:
         sample.cpu_temp_c = parsed.cpu_temp_c

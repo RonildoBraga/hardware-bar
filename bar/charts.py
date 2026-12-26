@@ -12,16 +12,17 @@ Metrics:
     ram          RAM used GB
     disk         Per-disk activity % (4 lines)
     disk-temps   Per-disk temperature (4 lines)
-    net          Network down/up MB/s (2 lines)
+    net          Network down/up MiB/s (2 lines)
     temps        CPU + GPU + disk temps overlay
 
-Each chart opens a frameless always-on-top 400x220 window with a 60-second
+Each chart opens a frameless always-on-top 460x230 window with a 60-second
 rolling view. Press Esc or right-click → Close to dismiss.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import sys
 from collections import deque
 from dataclasses import dataclass
@@ -42,7 +43,7 @@ from _common import (
     IS_MACOS, SingleInstance, colored as _colored, fmt as _fmt, load_window_pos,
     read_published_sample, save_window_pos, setup_logging,
 )
-from bar.main import DiskReading, Sample
+from bar.model import DISKS, DiskReading, Sample
 
 WINDOW_W = 460
 WINDOW_H = 230
@@ -215,10 +216,10 @@ METRICS: dict[str, MetricSpec] = {
         y_label="%",
         y_range=(0, 100),
         series=[
-            _disk_activity_series("C", 0, "#4ea1ff"),
-            _disk_activity_series("D", 1, "#57d787"),
-            _disk_activity_series("E", 2, "#ff9f43"),
-            _disk_activity_series("F", 3, "#c780ff"),
+            _disk_activity_series(DISKS[0].label, 0, "#4ea1ff"),
+            _disk_activity_series(DISKS[1].label, 1, "#57d787"),
+            _disk_activity_series(DISKS[2].label, 2, "#ff9f43"),
+            _disk_activity_series(DISKS[3].label, 3, "#c780ff"),
         ],
         header_fn=_h_disk,
     ),
@@ -227,16 +228,16 @@ METRICS: dict[str, MetricSpec] = {
         y_label="°C",
         y_range=(20, 80),
         series=[
-            _disk_temp_series("C", 0, "#4ea1ff"),
-            _disk_temp_series("D", 1, "#57d787"),
-            _disk_temp_series("E", 2, "#ff9f43"),
-            _disk_temp_series("F", 3, "#c780ff"),
+            _disk_temp_series(DISKS[0].label, 0, "#4ea1ff"),
+            _disk_temp_series(DISKS[1].label, 1, "#57d787"),
+            _disk_temp_series(DISKS[2].label, 2, "#ff9f43"),
+            _disk_temp_series(DISKS[3].label, 3, "#c780ff"),
         ],
         header_fn=_h_disk_temps,
     ),
     "net": MetricSpec(
         title="Network",
-        y_label="MB/s",
+        y_label="MiB/s",
         y_range=None,
         series=[
             ("down", "#4ea1ff", lambda s: s.net_down_mbps),
@@ -251,10 +252,10 @@ METRICS: dict[str, MetricSpec] = {
         series=[
             ("CPU", "#ff6b6b", lambda s: s.cpu_temp_c),
             ("GPU", "#ff9f43", lambda s: s.gpu_temp_c),
-            _disk_temp_series("C",    0, "#4ea1ff"),
-            _disk_temp_series("D",    1, "#57d787"),
-            _disk_temp_series("E",    2, "#a0a0a0"),
-            _disk_temp_series("F",    3, "#c780ff"),
+            _disk_temp_series(DISKS[0].label, 0, "#4ea1ff"),
+            _disk_temp_series(DISKS[1].label, 1, "#57d787"),
+            _disk_temp_series(DISKS[2].label, 2, "#a0a0a0"),
+            _disk_temp_series(DISKS[3].label, 3, "#c780ff"),
         ],
         header_fn=_h_temps,
     ),
@@ -302,6 +303,20 @@ def _adapt_metrics_for_macos() -> None:
 
 if IS_MACOS:
     _adapt_metrics_for_macos()
+
+
+def chart_position(area, index: int, count: int) -> QPoint:
+    """Center a compact grid in the primary work area, clear of the taskbar."""
+    gap = 10
+    fit = max(1, (area.width() + gap) // (WINDOW_W + gap))
+    columns = min(fit, math.ceil(math.sqrt(count)))
+    rows = math.ceil(count / columns)
+    row, col = divmod(index, columns)
+    width = columns * (WINDOW_W + gap) - gap
+    step = min(WINDOW_H + gap, max(0, area.height() - WINDOW_H) // max(1, rows - 1))
+    top = min(60, max(0, area.height() - WINDOW_H - (rows - 1) * step) // 2)
+    return area.topLeft() + QPoint(max(0, area.width() - width) // 2 + col * (WINDOW_W + gap),
+                                  top + row * step)
 
 
 class ChartWindow(QWidget):
@@ -450,6 +465,18 @@ class ChartWindow(QWidget):
         if (x, y) != (self.x(), self.y()):
             self.move(x, y)
 
+    def handle_message(self, message: str) -> None:
+        parts = message.split()
+        if len(parts) != 3 or parts[0] != "arrange":
+            return
+        try:
+            index, count = map(int, parts[1:])
+        except ValueError:
+            return
+        if 0 <= index < count <= len(METRICS):
+            # Only a manual drag should overwrite the user's saved position.
+            self.move(chart_position(QApplication.primaryScreen().availableGeometry(), index, count))
+
 
 def main() -> int:
     _, log_path = setup_logging("charts", "hardware-bar-charts.log")
@@ -473,7 +500,7 @@ def main() -> int:
         return 0
 
     win = ChartWindow(metric, METRICS[metric])
-    single.become_primary(win.close)
+    single.become_primary(win.close, on_message=win.handle_message)
     win.show()
     if IS_MACOS:
         from bar.macwin import float_on_all_spaces

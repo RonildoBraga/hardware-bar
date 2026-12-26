@@ -1,0 +1,24 @@
+import unittest
+from unittest.mock import Mock
+
+from PyQt6.QtCore import QRect, QSize
+
+from bar.charts import ChartWindow, METRICS, WINDOW_W, WINDOW_H, chart_position
+
+
+class ChartTests(unittest.TestCase):
+    def test_grid_fits_work_area_and_does_not_overlap(self):
+        for area in (QRect(-1920, 40, 1920, 1040), QRect(0, 0, 5120, 1392)):
+            for count in range(1, len(METRICS) + 1):
+                windows = []
+                for i in range(count):
+                    rect = QRect(chart_position(area, i, count), QSize(WINDOW_W, WINDOW_H))
+                    self.assertTrue(area.contains(rect))
+                    self.assertFalse(any(rect.intersects(other) for other in windows))
+                    windows.append(rect)
+
+    def test_only_valid_arrange_messages_can_move_a_chart(self):
+        window = Mock()
+        for message in ("", "arrange", "arrange -1 2", "arrange a b", "arrange 2 2", "arrange 1 99", "move 0 1"):
+            ChartWindow.handle_message(window, message)
+        window.move.assert_not_called()

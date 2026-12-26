@@ -25,9 +25,10 @@ if __name__ == "__main__" and __package__ in (None, ""):
 from brightness.protocol import HOST, PORT
 
 
-def send(cmd: str) -> tuple[int, str]:
+def send(cmd: str, *, connect_timeout: float = 0.25) -> tuple[int, str]:
     try:
-        with socket.create_connection((HOST, PORT), timeout=2.0) as s:
+        with socket.create_connection((HOST, PORT), timeout=connect_timeout) as s:
+            s.settimeout(2.0)
             s.sendall((cmd + "\n").encode("utf-8"))
             chunks: list[bytes] = []
             while True:
@@ -70,7 +71,7 @@ def _spawn_daemon() -> None:
     subprocess.Popen([sys.executable, "-m", "brightness.daemon"], **kwargs)
 
 
-def _wait_for_daemon(timeout_s: float = 2.0) -> bool:
+def _wait_for_daemon(timeout_s: float = 6.0) -> bool:
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         rc, _ = send("ping")

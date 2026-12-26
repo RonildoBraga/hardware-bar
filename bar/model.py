@@ -14,21 +14,21 @@ from dataclasses import dataclass, field
 
 
 # Per-drive config.
-# psutil reports disks as PhysicalDrive<N>. LHM reports them by model name;
-# when two drives share a model (the BX500s), `lhm_index` picks the Nth match
+# Windows and LHM identify disks by model name.
+# When two drives share a model (the BX500s), `lhm_index` picks the Nth match
 # in tree-order (0 = first, 1 = second).
 @dataclass
 class DiskSpec:
     label: str
     lhm_model: str
     lhm_index: int = 0
-
+    nvme: bool = False
 
 DISKS: list[DiskSpec] = [
-    DiskSpec("C", "CT1000P2SSD8",    0),  # P2 NVMe (OS)
-    DiskSpec("D", "CT2000T500SSD8",  0),  # T500 NVMe
-    DiskSpec("E", "CT2000BX500SSD1", 0),  # BX500 SATA #1
-    DiskSpec("F", "CT2000BX500SSD1", 1),  # BX500 SATA #2
+    DiskSpec("P2", "CT1000P2SSD8", nvme=True),  # OS
+    DiskSpec("T500", "CT2000T500SSD8", nvme=True),
+    DiskSpec("BX500-1", "CT2000BX500SSD1", 0),  # BX500 SATA #1
+    DiskSpec("BX500-2", "CT2000BX500SSD1", 1),  # BX500 SATA #2
 ]
 
 # Motherboard fan wiring (Nuvoton NCT6798D on this B660-I).
@@ -49,6 +49,8 @@ class DiskReading:
 
 @dataclass
 class Sample:
+    ct_profile: str = ""
+    lhm_cached: bool = False
     cpu_pct: float | None = None
     cpu_temp_c: float | None = None
     cpu_power_w: float | None = None

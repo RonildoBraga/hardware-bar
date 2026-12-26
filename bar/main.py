@@ -1,13 +1,8 @@
-"""Minimalist always-on-top hardware-monitor bar.
+"""Hardware monitor with a Windows tray dashboard and a compact floating bar.
 
-Cross-platform: the shared Poller reads CPU%/RAM/network (psutil) plus the
-brightness daemon, blue-light state, and audio; OS-specific telemetry comes
-from a platform sensor backend (bar/sensors.py):
-
-    Windows -> psutil + pynvml + LibreHardwareMonitor HTTP + PDH    (bar/_win.py)
-    macOS   -> psutil + a privileged powermetrics sampler           (bar/_mac.py)
-
-Fields a backend can't supply on a given machine stay None and render as `--`.
+The shared poller reads memory, network, brightness and audio. Sensor backends
+provide Windows PDH, NVML, NVMe and LibreHardwareMonitor data or Apple Silicon
+temperatures, fans and optional powermetrics readings.
 """
 
 from __future__ import annotations
@@ -18,13 +13,14 @@ import sys
 import time
 from pathlib import Path
 
-import psutil
+# Older bindings launch this file directly without a working directory.
+if __name__ == "__main__":
+    if not __package__:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from bar.__main__ import launch
+    sys.exit(launch())
 
-# Allow direct-file invocation (e.g. `pythonw.exe C:\...\bar\main.py`) by
-# Loupedeck bindings that only have File + Arguments fields and no
-# working-directory field — put the project root on sys.path ourselves.
-if __name__ == "__main__" and __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import psutil
 
 import audio
 import nightlight
@@ -33,15 +29,14 @@ from PyQt6.QtGui import QAction, QFont, QFontDatabase
 from PyQt6.QtWidgets import QApplication, QLabel, QMenu, QWidget, QHBoxLayout
 
 from _common import (
-    IS_MACOS, SingleInstance, colored, fmt as _fmt, load_window_pos,
-    publish_sample, save_window_pos, setup_logging,
+    IS_MACOS, IS_WINDOWS, SingleInstance, colored, fmt as _fmt, load_window_pos,
+    publish_sample, save_window_pos,
 )
 from brightness.protocol import HOST as BRIGHTNESS_HOST, PORT as BRIGHTNESS_PORT, parse_status
 
 # Data model + LHM parsing live in bar.model (pure, importable on any OS).
-# Re-exported here so tests/test_lhm.py and bar.charts keep importing them from
-# bar.main unchanged.
-from bar.model import (  # noqa: F401  (re-exported for tests/test_lhm.py + bar.charts)
+# Re-export these names for existing callers of bar.main.
+from bar.model import (  # noqa: F401
     DISKS,
     DiskReading,
     Sample,
@@ -54,7 +49,7 @@ from bar.sensors import make_backend
 REFRESH_MS = 1000
 CONFIG_FILE = Path(__file__).resolve().parent.parent / "config.local.json"
 
-# Handlers attached lazily in main() so imports don't create log files.
+# Handlers are attached by the launcher so imports don't create log files.
 log = logging.getLogger("bar")
 
 BRIGHTNESS_TIMEOUT_S = 0.15  # fail fast if daemon is down/slow
@@ -324,6 +319,10 @@ class PollWorker(QObject):
     def __init__(self) -> None:
         super().__init__()
         self._poller: Poller | None = None
+        self._profiles = None
+        if IS_WINDOWS:
+            from bar.deck import Profiles
+            self._profiles = Profiles()
         self._timer: QTimer | None = None
 
     @pyqtSlot()
@@ -341,6 +340,8 @@ class PollWorker(QObject):
 
     def _poll(self) -> None:
         sample = self._poller.sample()
+        if self._profiles is not None:
+            sample.ct_profile = self._profiles.current()
         publish_sample(sample)  # off-thread file write so bar.charts can subscribe
         self.sampled.emit(sample)
 
@@ -470,27 +471,30 @@ class Bar(QWidget):
 
 
 def main() -> int:
-    _, log_path = setup_logging("bar", "hardware-bar.log")
-    log.info("launch argv=%s log=%s", sys.argv[1:], log_path)
-
     app = QApplication(sys.argv)
     if IS_MACOS:
         from bar.macwin import accessory_mode
         accessory_mode()  # no Dock icon; don't deactivate the widget on focus loss
 
     single = SingleInstance("hardware-bar", log)
-    if single.signal_existing():
+    startup = IS_WINDOWS and "--ct-startup" in sys.argv
+    # A repeated sign-in launch must leave the existing panel alone.
+    if single.signal_existing(b"ping" if startup else b"close"):
         return 0
 
-    bar = Bar()
-    single.become_primary(bar.close)
+    classic = not IS_WINDOWS or "--classic" in sys.argv
+    if classic:
+        bar = Bar()
+        single.become_primary(bar.close)
+    else:
+        from bar.dashboard import Dashboard
+        app.setQuitOnLastWindowClosed(False)
+        bar = Dashboard(PollWorker(), DISKS)
+        single.become_primary(bar.toggle, toggle_only=True)
     app.aboutToQuit.connect(bar.shutdown)
-    bar.show()
+    if not startup or classic:
+        bar.show()
     if IS_MACOS:
         from bar.macwin import float_on_all_spaces
         float_on_all_spaces(bar)  # status level, visible across Spaces
     return app.exec()
-
-
-if __name__ == "__main__":
-    sys.exit(main())

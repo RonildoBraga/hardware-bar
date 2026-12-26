@@ -3,13 +3,10 @@
 What's freely available (no privileges):
     - psutil -> CPU %, (RAM/network/clock handled by the shared Poller)
 
-What Apple gates behind root (`powermetrics`): GPU activity/power, CPU package
-power, die temperatures, and fan RPM. Rather than run the GUI as root, a small
-privileged sampler daemon (scripts/install/ + macos/powermetrics_daemon.py)
-streams `powermetrics` and writes parsed samples to a shared JSON file; this
-backend reads that file if it's fresh. With no daemon installed, those fields
-stay None and the bar shows `--` for them — same graceful degradation as a
-Windows box without LibreHardwareMonitor.
+    - IOHID and AppleSMC -> SoC and SSD temperatures, fan RPM
+
+An optional privileged powermetrics daemon supplies GPU activity and power
+readings through a local JSON file. The bar ignores stale samples.
 """
 
 from __future__ import annotations

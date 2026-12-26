@@ -1,0 +1,1 @@
+{"name":"hardware-bar-ct","private":true,"type":"module","scripts":{"start":"node main.js","test":"node --test"},"dependencies":{"canvas":"3.2.3","loupedeck":"7.2.1","lucide-static":"1.96.0"}}
