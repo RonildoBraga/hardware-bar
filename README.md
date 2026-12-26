@@ -60,16 +60,16 @@ for offline tests.
 ### CT quick reference
 
 The first four round buttons go straight to a page. The active button lights
-up white. Button 5 toggles [tiling mode](#tiling-mode) on the active monitor.
-Button 6 always switches audio output. Buttons 7 and 8 and the dials below
+up white. Button 8 toggles [tiling mode](#tiling-mode) on the active monitor.
+Button 6 always switches audio output. Buttons 5 and 7 and the dials below
 show their normal assignments.
 
 | Round button | Page | Round button | Shortcut |
 |---|---|---|---|
-| 1 | Status | 5 | Tile windows or restore their original positions |
+| 1 | Status | 5 | Windows Settings |
 | 2 | Charts (press again to switch views) | 6 | Switch audio output |
 | 3 | Windows | 7 | Task Manager |
-| 4 | Edit | 8 | Windows Settings |
+| 4 | Edit | 8 | Tile windows or restore their original positions |
 
 The Fn keys also step through pages. Press the bottom-right dial to see the
 button guide and tap to dismiss it. Each side display shows the turn action
@@ -112,17 +112,18 @@ Both controls work across the two views.
 
 ### Tiling mode
 
-Focus the window you want to give the most space, then press **5**. The CT
-opens the tiling controls on page **3** and button 5 turns green. Press **5**
+Focus the window you want to give the most space, then press **8**. The CT
+opens the tiling controls on page **3** and button 8 turns green. Press **8**
 again to restore each window's original size, position and maximized state.
 **Keep** exits with the current arrangement instead. The other pages remain
 available. Return to the tiling controls with button **3**.
 
-| Control | While 5 is green |
+| Control | While 8 is green |
 |---|---|
+| 5 | Toggle Solo, filling the work area while keeping the taskbar visible |
 | 6 | Switch audio output, as on every page |
 | 7 | Promote the focused window to the main position |
-| 8 | Toggle Solo, filling the work area while keeping the taskbar visible |
+| 8 | Restore original positions and exit tiling |
 | A / B / C / D | Focus up / down / left / right |
 | Hold either Fn and press A / B / C / D | Swap windows in that direction |
 | E | Reset proportions and gaps |

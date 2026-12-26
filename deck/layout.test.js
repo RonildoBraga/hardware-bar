@@ -191,7 +191,7 @@ test('real packet parser routes all 27 press codes, including the arrow cluster'
   for (let i=0; i<27; i++) ct.onReceive(Buffer.from([5,0,0,i,0]))
   assert.equal(new Set(ids).size,27)
   assert.deepEqual(sent.filter(a=>a[0]==='shortcut').map(a=>a[1]),
-    ['reset','new-tab','reopen','play','task-manager','settings','undo','enter','save','up','left','down','right','escape'])
+    ['reset','new-tab','reopen','play','settings','task-manager','undo','enter','save','up','left','down','right','escape'])
   assert.deepEqual(sent.filter(a=>a[0]==='tiling'), [['tiling','toggle']])
 })
 
@@ -230,7 +230,7 @@ test('each touch action has one home and no physical button duplicates it', () =
   for (const page of defaults.pages) {
     assert.deepEqual(page.buttons,defaults.buttons)
     assert.deepEqual(page.turns,defaults.turns)
-    assert.deepEqual([4,5,6,7].map(id => page.buttons[id]), ['tile-toggle', 'output', 'task-manager', 'settings'])
+    assert.deepEqual([4,5,6,7].map(id => page.buttons[id]), ['settings', 'output', 'task-manager', 'tile-toggle'])
     for (const {action} of page.tiles) {
       assert.ok(!actions.has(action), 'Duplicate action ' + action)
       actions.add(action)

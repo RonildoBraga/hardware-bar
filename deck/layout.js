@@ -35,7 +35,7 @@ export function tilingPage(page) {
   return {
     ...page, tiling: true,
     buttons: {
-      ...page.buttons, 4:'tile-toggle', 6:'tile-promote', 7:'tile-solo',
+      ...page.buttons, 4:'tile-solo', 6:'tile-promote', 7:'tile-toggle',
       a:'tile-up', b:'tile-down', c:'tile-left', d:'tile-right', e:'tile-balance',
       knobCL:'tile-reset-width', knobBL:'tile-reset-height', knobCR:'tile-reset-gap', knobTR:'tile-promote',
     },
@@ -542,7 +542,9 @@ export function drawGuide(page, sample = {}) {
       c.arc(x, y, 17, 0, 2*Math.PI)
       c.fill()
       text(c, String(i+1), x, y, 16, color === '#206099' ? '#ffffff' : '#101925')
-      const label = page.tiling && i === 4 ? 'RESTORE' : page.tiling && i === 2 ? 'TILING' : actions[page.buttons[i]]?.label
+      const action = page.buttons[i]
+      const label = page.tiling && action === 'tile-toggle' ? 'RESTORE'
+        : page.tiling && action === 'page-windows' ? 'TILING' : actions[action]?.label
       text(c, label || '—', x, y+34, 14, '#ffffff', safeWidth)
     }
     const editor = page.buttons[3] === 'page-keys' ? 'Keys' : 'Edit'

@@ -1,4 +1,4 @@
-"""One private stdin session per press of CT button 5. EOF restores the desktop."""
+"""Each CT tiling session owns a private input pipe. EOF restores the desktop."""
 
 import json
 import sys
