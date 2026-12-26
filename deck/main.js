@@ -23,7 +23,7 @@ if (process.argv.includes('--stop')) {
   process.exit(0)
 }
 // A delayed login launch can overlap a manual start. Claim the single CT
-// before truncating the session log or attempting a Logitech handoff.
+// before truncating the session log or opening the port.
 const instance = createServer(socket => socket.destroy())
 try {
   instance.listen('\\\\.\\pipe\\hardware-bar-ct-bridge')
@@ -232,13 +232,11 @@ async function session(device) {
   }
 }
 
-const startup = { handoff: process.argv.includes('--handoff') }
 while (!stopRequested()) {
   let device
   try {
     status('Connecting')
-    device = await connect(startup)
-    startup.handoff = false
+    device = await connect()
     await session(device)
   } catch (error) {
     console.error(error.message || error)

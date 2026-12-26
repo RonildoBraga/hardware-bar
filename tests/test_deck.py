@@ -2,42 +2,40 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from bar import deck
 
 
 class DeckTests(unittest.TestCase):
     def test_login_launch_uses_background_bridge_and_reads_brightness(self):
-        for handoff in (False, True):
-            with patch("bar.deck.subprocess.Popen") as spawn:
-                deck.start_at_login(handoff=handoff)
-                bridge, brightness = spawn.call_args_list
-                expected = ["node.exe", str(deck.ROOT / "main.js"), "--log"]
-                self.assertEqual(bridge.args[0], expected + (["--handoff"] if handoff else []))
-                self.assertEqual(bridge.kwargs["cwd"], deck.ROOT)
-                self.assertEqual(brightness.args[0][1:], ["-m", "brightness.client", "--cmd", "status"])
-                for call in (bridge, brightness):
-                    self.assertEqual(call.kwargs["creationflags"], deck.subprocess.CREATE_NO_WINDOW)
+        with patch("bar.deck.subprocess.Popen") as spawn:
+            deck.start_at_login()
+            bridge, brightness = spawn.call_args_list
+            self.assertEqual(bridge.args[0], ["node.exe", str(deck.ROOT / "main.js"), "--log"])
+            self.assertEqual(bridge.kwargs["cwd"], deck.ROOT)
+            self.assertEqual(brightness.args[0][1:], ["-m", "brightness.client", "--cmd", "status"])
+            for call in (bridge, brightness):
+                self.assertEqual(call.kwargs["creationflags"], deck.subprocess.CREATE_NO_WINDOW)
 
     def test_login_does_not_toggle_an_existing_dashboard(self):
-        from bar import main
-        with (patch.object(main, "setup_logging", return_value=(None, None)),
+        from bar import __main__, main
+        with (patch.object(__main__, "setup_logging", return_value=(Mock(), None)),
               patch.object(main, "QApplication"),
               patch.object(main, "SingleInstance") as single,
-              patch.object(main, "start_at_login") as start):
+              patch.object(deck, "start_at_login") as start):
             single.return_value.signal_existing.return_value = True
-            with patch.object(main.sys, "argv", ["bar", "--ct-startup", "--handoff"]):
-                self.assertEqual(main.main(), 0)
-            start.assert_called_once_with(handoff=True)
+            with patch.object(main.sys, "argv", ["bar", "--ct-startup"]):
+                self.assertEqual(__main__.launch(), 0)
+            start.assert_called_once_with()
             single.return_value.signal_existing.assert_called_once_with(b"ping")
             with patch.object(main.sys, "argv", ["bar"]):
-                self.assertEqual(main.main(), 0)
+                self.assertEqual(__main__.launch(), 0)
             single.return_value.signal_existing.assert_called_with(b"close")
             start.assert_called_once()
 
     def test_empty_profiles_do_not_query_foreground_window(self):
-        with patch("bar.deck.psutil.Process") as process:
+        with patch("psutil.Process") as process:
             self.assertEqual(deck.foreground_profile(set()), "")
             process.assert_not_called()
 

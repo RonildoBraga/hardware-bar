@@ -19,8 +19,19 @@ number. It draws its own controls and reads the dashboard's local samples.
 Install once with `npm --prefix deck ci` after the Python setup above.
 
 Open **… → Loupedeck CT** in the dashboard or tray menu to check the active
-page, start USB or stop USB. If the port is busy, stop the bridge before using
-the optional handoff command below.
+page, start USB or stop USB. If the port is busy, the bridge retries automatically
+when the other controller releases it.
+
+For **Logi Options+** users, the plugin service can claim the CT even after
+uninstalling the standalone Loupedeck app. If you use Hardware Bar exclusively
+for the CT, open **Options+ → Settings → Logi Services**, turn off **Run Logi
+Plugin Service in the background**, then close the Options+ window. Opening the
+window can temporarily start the service again. If you reconnect the CT while
+the window is open and see *Port busy*, close the window.
+
+This setting is shared. Check for [Actions Ring, Marketplace plugins or MX
+Creative Console dependencies](https://support.logi.com/hc/en-in/articles/31987211971991-What-is-Logi-Plugin-Service-LPS-in-Logi-Options)
+before turning it off. Keep the Options+ agent and updater enabled for other devices.
 
 ### Layouts and profiles
 
@@ -42,17 +53,14 @@ Run these commands from the project root.
 
 | Command | Effect |
 |---|---|
-| `.\scripts\install\install-ct-autostart.ps1 -Handoff` | Start the tray dashboard and USB bridge at Windows sign-in, with a one-time handoff if the CT is busy |
-| `.\scripts\install\install-ct-autostart.ps1 -Uninstall` | Remove only the CT sign-in shortcut, leaving the running session alone |
+| `.\scripts\install\install-ct-autostart.ps1` | Install or update the current user's CT sign-in task and migrate this checkout's old CT shortcut |
+| `.\scripts\install\install-ct-autostart.ps1 -Uninstall` | Remove the CT sign-in task and any matching legacy CT shortcut, leaving the running session alone |
 | `.\deck\control.ps1 Start` | Starts the dashboard if needed and connects when the CT is free |
 | `.\deck\control.ps1 Start -Gaming` | Start a stopped bridge directly on Gaming for this launch |
-| `.\deck\control.ps1 Start -Handoff` | If access is denied, stops this session's LogiPluginService once and retries. Other Logitech plugins may pause. |
 | `.\deck\control.ps1 Stop` | Releases USB and leaves the dashboard running |
-| `.\deck\control.ps1 Restore` | Stops the bridge and launches Logitech's plugin service |
 
-The installer adds a shortcut for the current user. It leaves firmware,
-Logitech profiles and Logitech startup entries unchanged.
-While running, it retries the USB connection after a disconnect, including when
+The installer leaves firmware, Logitech profiles and Options+ settings unchanged.
+The bridge retries the USB connection after a disconnect, including when
 the COM number changes. Check `%TEMP%\hardware-bar-ct-session.log`
 for the handshake and display acknowledgments. For foreground diagnostics with
 the bridge stopped, run `node deck/main.js --trace`. Run `npm --prefix deck test`
@@ -250,24 +258,21 @@ elevated silently, no UAC prompt.
 
 ## Startup model
 
-The optional CT installer puts **Hardware Bar CT** in the current user's
-Windows Startup folder. It runs `.venv\Scripts\pythonw.exe -m bar --ct-startup`
-from the project folder at sign-in. Keep Node on the Windows PATH. The
-dashboard starts in the tray. Home opens it. Running the shortcut a second
-time leaves the dashboard visibility and the existing USB connection alone.
+The optional CT installer registers `Hardware Bar CT - <user SID>` in
+Windows Task Scheduler. It runs `.venv\Scripts\pythonw.exe -m bar --ct-startup`
+from this checkout at the current user's sign-in, with normal permissions
+and no configured delay. Keep Node on the Windows PATH. The launcher starts
+USB before loading Qt. The dashboard starts in the tray. Home opens it.
+Repeated launches leave the dashboard visibility and existing bridge alone.
 
-Use `-Handoff` on a machine where Logitech's plugin service claims the CT.
-If the port denies access during initial connection, the bridge stops the
-installed LogiPluginService in the current session once and retries. Other
-Logitech plugins may pause briefly. Options+ can restart the service.
-The bridge waits for USB enumeration if the CT is absent at sign-in.
-Reinstall the shortcut without `-Handoff` to disable that behavior. To return
-to the official controller, remove the shortcut and run
-`.\deck\control.ps1 Restore`.
+The bridge waits for a single CT to become available and never stops another
+app to open the port. To return control to Logitech, uninstall the sign-in
+task, run `.\deck\control.ps1 Stop` and re-enable the background plugin service
+in Options+ if you previously switched it off.
 
 | Component              | How it starts                                                                                   |
 |------------------------|-------------------------------------------------------------------------------------------------|
-| Dashboard and CT | Sign-in shortcut if installed, or start manually with `.\deck\control.ps1 Start` |
+| Dashboard and CT | Sign-in task if installed, or start manually with `.\deck\control.ps1 Start` |
 | Charts | Tap a graph on the Charts page to open or close a chart |
 | Brightness daemon | The CT sign-in launcher requests the current brightness. The client starts the daemon if needed, including on the first manual dial adjustment. |
 | LibreHardwareMonitor   | Auto — the bar's Poller calls `schtasks /Run` the first time `localhost:8085` is unreachable    |

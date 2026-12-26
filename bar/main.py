@@ -18,6 +18,13 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# Older bindings launch this file directly without a working directory.
+if __name__ == "__main__":
+    if not __package__:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from bar.__main__ import launch
+    sys.exit(launch())
+
 import ctypes
 from ctypes import wintypes
 
@@ -25,15 +32,9 @@ import psutil
 import pynvml
 import requests
 
-# Allow direct-file invocation (e.g. `pythonw.exe C:\...\bar\main.py`) by
-# Loupedeck bindings that only have File + Arguments fields and no
-# working-directory field — put the project root on sys.path ourselves.
-if __name__ == "__main__" and __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 import audio
 import nightlight
-from bar.deck import Profiles, start_at_login
+from bar.deck import Profiles
 from bar.nvme import NvmeSensors
 from PyQt6.QtCore import Qt, QTimer, QPoint, QObject, QThread, pyqtSignal, pyqtSlot, QMetaObject
 from PyQt6.QtGui import QAction, QFont, QFontDatabase
@@ -41,7 +42,7 @@ from PyQt6.QtWidgets import QApplication, QLabel, QMenu, QWidget, QHBoxLayout
 
 from _common import (
     SingleInstance, colored, fmt as _fmt, load_window_pos, publish_sample,
-    save_window_pos, setup_logging,
+    save_window_pos,
 )
 from brightness.protocol import HOST as BRIGHTNESS_HOST, PORT as BRIGHTNESS_PORT, parse_status
 
@@ -53,7 +54,7 @@ LHM_TASK_NAME = "LibreHardwareMonitor"
 REFRESH_MS = 1000
 CONFIG_FILE = Path(__file__).resolve().parent.parent / "config.local.json"
 
-# Handlers attached lazily in main() so imports don't create log files.
+# Handlers are attached by the launcher so imports don't create log files.
 log = logging.getLogger("bar")
 
 BRIGHTNESS_TIMEOUT_S = 0.15  # fail fast if daemon is down/slow
@@ -807,15 +808,10 @@ class Bar(QWidget):
 
 
 def main() -> int:
-    _, log_path = setup_logging("bar", "hardware-bar.log")
-    log.info("launch argv=%s log=%s", sys.argv[1:], log_path)
-
     app = QApplication(sys.argv)
     single = SingleInstance("hardware-bar", log)
     startup = "--ct-startup" in sys.argv
-    if startup:
-        start_at_login(handoff="--handoff" in sys.argv)
-    # A delayed or repeated Startup shortcut must leave the existing panel alone.
+    # A repeated sign-in launch must leave the existing panel alone.
     if single.signal_existing(b"ping" if startup else b"close"):
         return 0
 
@@ -831,7 +827,3 @@ def main() -> int:
     if not startup or "--classic" in sys.argv:
         bar.show()
     return app.exec()
-
-
-if __name__ == "__main__":
-    sys.exit(main())

@@ -2,18 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createCanvas} from 'canvas'
 import { LoupedeckCTv2 } from 'loupedeck'
-import { claimHandoff } from './usb.js'
 import { keys, command, defaults, Pages, dial, drawPanel, drawSide, drawWheel, charts, chartSample, pageTarget, detailTarget, tileAt } from './layout.js'
-
-test('only a busy CT consumes the optional sign-in handoff, at most once', () => {
-  const startup = {handoff: true}
-  const busy = new Error('Opening COM3: Access denied')
-  assert.equal(claimHandoff({}, busy), false)
-  assert.equal(claimHandoff(startup, new Error('USB not ready')), false)
-  assert.equal(claimHandoff(startup, null), false)
-  assert.equal(claimHandoff(startup, busy), true)
-  assert.equal(claimHandoff(startup, busy), false)
-})
 
 test('CT firmware taps inspect CPU locally on Status and launch charts only on Charts', () => {
   const ct = new LoupedeckCTv2({ autoConnect: false })

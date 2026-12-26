@@ -10,8 +10,6 @@ import sys
 import tempfile
 import time
 
-import psutil
-
 ROOT = Path(__file__).resolve().parents[1] / "deck"
 CONFIG = ROOT / "config.local.json"
 STATUS = Path(tempfile.gettempdir()) / "hardware-bar-ct-status.json"
@@ -27,6 +25,8 @@ def foreground_profile(apps):
     user.GetWindowThreadProcessId(user.GetForegroundWindow(), ctypes.byref(pid))
     if not pid.value or pid.value == os.getpid():
         return ""
+    import psutil
+
     try:
         name = psutil.Process(pid.value).name().lower()
         return name if name in apps else ""
@@ -68,23 +68,21 @@ def connection():
     return False, "Offline"
 
 
-def set_running(start, *, handoff=False):
+def set_running(start):
     args = ["node.exe", str(ROOT / "main.js"), "--log" if start else "--stop"]
-    if start and handoff:
-        args.append("--handoff")
     subprocess.Popen(
         args, cwd=ROOT, creationflags=subprocess.CREATE_NO_WINDOW,
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 
 
-def start_at_login(*, handoff=False):
+def start_at_login():
     """Bring up USB and read brightness without changing any display settings."""
     log = logging.getLogger("bar")
     try:
         # The bridge's named pipe is authoritative. Its status file may have
         # survived a previous session or a change to the system clock.
-        set_running(True, handoff=handoff)
+        set_running(True)
     except OSError:
         log.exception("Could not start CT bridge")
     try:

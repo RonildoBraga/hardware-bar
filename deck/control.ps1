@@ -1,4 +1,4 @@
-param([ValidateSet('Start', 'Stop', 'Restore')][string]$Mode = 'Start', [switch]$Handoff, [switch]$Gaming)
+param([ValidateSet('Start', 'Stop')][string]$Mode = 'Start', [switch]$Gaming)
 $ErrorActionPreference = 'Stop'
 $entry = Join-Path $PSScriptRoot 'main.js'
 $root = Split-Path $PSScriptRoot -Parent
@@ -16,9 +16,6 @@ if ($Mode -ne 'Start') {
     } else {
         Start-Sleep -Milliseconds 1500
     }
-    if ($Mode -eq 'Restore' -and !(Get-Process LogiPluginService -ErrorAction SilentlyContinue)) {
-        Start-Process -FilePath "$env:ProgramFiles\Logi\LogiPluginService\LogiPluginService.exe" -ArgumentList '-noui' -WindowStyle Hidden
-    }
     return
 }
 if ($running) { Write-Output 'CT bridge already running'; return }
@@ -27,7 +24,6 @@ if (!$sample -or ((Get-Date) - $sample.LastWriteTime).TotalSeconds -gt 5) {
     Start-Process -FilePath (Join-Path $root '.venv\Scripts\pythonw.exe') -ArgumentList '-m bar' -WorkingDirectory $root -WindowStyle Hidden
 }
 $arguments = @('"' + $entry + '" --log')
-if ($Handoff) { $arguments += '--handoff' }
 if ($Gaming) { $arguments += '--gaming' }
 $bridge = Start-Process -FilePath $node -ArgumentList $arguments -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -PassThru
 if ($bridge.WaitForExit(3500)) { Get-Content $log -Tail 10; throw 'USB connection failed' }
