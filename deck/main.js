@@ -67,6 +67,7 @@ function sendInput(args) {
 const busy = new Set()
 function run(args) {
   if (!args) return
+  if (args[0] === 'game-reset') return gaming.reset()
   if (args[0] === 'tiling') return tiler.send(args[1], args[2])
   if (args[0] === 'charts') return manageCharts(args[1])
   if (args[0] === 'shortcut' || args[0] === 'scroll' || (args[0] === 'audio' && args[1] !== '--cycle'))
@@ -92,6 +93,7 @@ function run(args) {
 const configFile = join(import.meta.dirname, 'config.local.json')
 const statusFile = join(tmpdir(), 'hardware-bar-ct-status.json')
 let pages = new Pages()
+if (process.argv.includes('--gaming')) pages.jump('Gaming')
 let revision, configError = '', stopping = false
 function reload() {
   try {
@@ -175,7 +177,7 @@ async function session(device) {
     sample = { ...sample, tile, tileError }
     const { current: page, index } = pages
     gaming.setActive(page.name === 'Gaming' && !page.tiling)
-    sample.game = gaming.snapshot(sample)
+    sample.game = gaming.snapshot(sample, sampleDue)
     sample.volumePeek = !!sample.game && Date.now() < controls.volumeUntil
     // The side displays are shared. Only repaint them if a dial actually changes.
     if (previous !== page) last.center = last.knob = undefined
@@ -199,7 +201,7 @@ async function session(device) {
       ]),
       ['knob', [reading(page.turns.knobCT, sample, index), tile?.layout, tile?.count, tile?.solo,
         tile?.limited, tile?.floating, tileError, sample.volumePeek, sample.game?.state, sample.game?.app,
-        sample.game?.target, sample.game?.fps, sample.game?.low], drawWheel(sample, page, index, pages.pages.length)],
+        sample.game?.target, sample.game?.fps, sample.game?.low, sample.game?.cleared], drawWheel(sample, page, index, pages.pages.length)],
     ]
     for (const [name, data, draw] of regions) {
       const signature = JSON.stringify(data)

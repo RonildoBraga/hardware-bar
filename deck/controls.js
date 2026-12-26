@@ -73,6 +73,10 @@ export class Controls {
       return
     }
     if (target.screen === 'center') {
+      if (pages.detail === 'game-fps' && pages.current.name === 'Gaming' && target.key === 2) {
+        this.run(['game-reset'])
+        return
+      }
       if (pages.detail) pages.detail = undefined
       else this.press(pages, tileAt(pages.current, target.key))
     }

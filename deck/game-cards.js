@@ -5,6 +5,14 @@ const value = (n, unit = '', digits = 0) => Number.isFinite(n) ? n.toFixed(digit
 const watts = n => value(n, ' W')
 const gb = n => value(n, ' GB', 1)
 const reading = (icon, label, value, color) => ({icon, label, value, color})
+const percent = n => Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : undefined
+
+function memory(name, used, total) {
+  const known = Number.isFinite(used) && used >= 0 && Number.isFinite(total) && total > 0
+  const load = known ? percent(100 * used / total) : undefined
+  const color = name === 'RAM' ? colors.blue : load >= 90 ? colors.rose : load >= 80 ? colors.gold : colors.purple
+  return {name, load, color, used: gb(used), free: known ? gb(Math.max(0, total - used)) : '—', total: gb(total)}
+}
 
 export function performanceColor(fps, target) {
   if (!Number.isFinite(fps) || !target) return colors.mint
@@ -13,9 +21,10 @@ export function performanceColor(fps, target) {
 
 export function gameCard(id, s) {
   const g = s.game ?? {}
-  const {fps, low, frame, trace = [], target} = g
+  const {fps, low, frame, trace = [], markers = [], target} = g
   const budget = target ? 1000 / target : undefined
   if (id === 'game-fps') return {
+    cleared: g.cleared,
     readings: [
       reading('gauge', 'FPS', value(fps), performanceColor(fps, target)),
       reading('arrow-down-to-line', '1% LOW', value(low), performanceColor(low, target)),
@@ -25,17 +34,19 @@ export function gameCard(id, s) {
   if (id === 'game-frame') return {
     readings: [
       reading('clock', 'FRAME', value(frame, ' ms', 2), performanceColor(fps, target)),
-      {trace: trace.slice(-60), budget},
+      {trace: trace.slice(-60), markers: markers.slice(-60), budget},
     ],
-    trace, budget,
+    trace, markers, budget,
     stats: [['Frame', value(frame, ' ms', 1)], ['Budget', value(budget, ' ms', 1)],
-      ['Worst', value(g.worst, ' ms', 1)], ['Spikes', value(g.spikes)]],
+      ['Worst', value(g.worst, ' ms', 1)], ['Hitches', value(g.spikes)]],
   }
   if (id === 'game-cpu' || id === 'game-gpu') {
     const chip = id.slice(5)
     const cpu = chip === 'cpu'
     const name = chip.toUpperCase()
-    const load = value(s[chip + '_pct'], '%')
+    // The dashboard records raw Windows processor utility, which can exceed
+    // 100% during boost. Match the tray display without altering chart data.
+    const load = value(percent(s[chip + '_pct']), '%')
     const temp = s[chip + '_temp_c']
     const degrees = value(temp, '°C')
     const warning = temp >= (cpu ? 90 : 83) ? colors.rose : temp >= (cpu ? 80 : 75) ? colors.gold : undefined
@@ -44,7 +55,7 @@ export function gameCard(id, s) {
     return {
       readings: [reading(chip, name + ' LOAD', load), reading('thermometer', name + ' TEMP', degrees, warning)],
       ...(cpu && g.cores?.length ? {
-        stats: [['Load', load], ['Clock', clock], ['Temp', degrees], ['Power', power]], cores: g.cores,
+        stats: [['Load', load], ['Clock', clock], ['Temp', degrees], ['Power', power]], cores: g.cores.map(percent),
       } : {
         rows: [['Clock', clock], cpu ? ['Load', load] : ['Fan', value(s.gpu_fan_rpm, ' rpm')],
           ['Temp', degrees], ['Power', power]],
@@ -52,12 +63,13 @@ export function gameCard(id, s) {
     }
   }
   if (id === 'game-memory') {
-    const free = (used, total) => Number.isFinite(used) && Number.isFinite(total) ? gb(total - used) : '—'
-    const vram = gb(s.gpu_vram_used_gb), ram = gb(s.ram_used_gb)
+    const vram = memory('VRAM', s.gpu_vram_used_gb, s.gpu_vram_total_gb)
+    const ram = memory('RAM', s.ram_used_gb, s.ram_total_gb)
+    const label = vram.load == null ? 'VRAM' : 'VRAM ' + Math.floor(vram.load) + '%'
     return {
-      readings: [reading('gpu', 'VRAM', vram, colors.purple), reading('memory-stick', 'RAM', ram)],
-      rows: [['VRAM', vram], ['Free', free(s.gpu_vram_used_gb, s.gpu_vram_total_gb)],
-        ['RAM', ram], ['Free', free(s.ram_used_gb, s.ram_total_gb)]],
+      readings: [{...reading('gpu', label, vram.used, vram.color), meter: vram.load},
+        reading('memory-stick', 'RAM', ram.used)],
+      memory: [vram, ram],
     }
   }
   const gpu = watts(s.gpu_power_w), cpu = watts(s.cpu_power_w)

@@ -13,6 +13,8 @@ export class Gaming {
   setActive(active) {
     if (this.active === active) return
     this.active = active
+    this.resetPending = false
+    this.clearedUntil = 0
     this.peaks = {}
     this.data = { state: 'starting' }
     this.updated = Date.now()
@@ -21,6 +23,27 @@ export class Gaming {
     } else if (this.child) {
       this.child.stdin.end()
     }
+  }
+
+  reset() {
+    if (!this.active || this.resetPending || Date.now() < this.clearedUntil) return
+    this.peaks = {}
+    this.clearedUntil = Date.now() + 1800
+    if (this.child?.stdin.writable) {
+      this.resetPending = true
+      this.data = { state: 'waiting', target: this.data.target }
+      this.updated = Date.now()
+      this.child.stdin.write('R')
+    }
+  }
+
+  receive(data) {
+    // Ignore any statistics still in the pipe before the reset acknowledgement.
+    if (this.resetPending && !data?.reset) return
+    if (!['waiting', 'live'].includes(data?.state)) return
+    this.resetPending = false
+    this.data = data
+    this.updated = Date.now()
   }
 
   start() {
@@ -32,28 +55,27 @@ export class Gaming {
     createInterface({input: child.stdout}).on('line', line => {
       if (child.stdin.writableEnded) return
       try {
-        const data = JSON.parse(line)
-        if (['waiting', 'live'].includes(data?.state)) {
-          this.data = data
-          this.updated = Date.now()
-        }
+        this.receive(JSON.parse(line))
       } catch { /* Ignore non-JSON SDK diagnostics. */ }
     })
     child.on('close', () => {
       this.child = undefined
+      this.resetPending = false
       if (!this.active) return
       if (child.stdin.writableEnded) this.start()
       else this.data = { state: 'unavailable' }
     })
   }
 
-  snapshot(sample) {
+  snapshot(sample, fresh = true) {
     if (!this.active) return
-    for (const chip of ['cpu', 'gpu']) {
-      const power = sample[chip + '_power_w']
-      if (Number.isFinite(power)) this.peaks[chip] = Math.max(this.peaks[chip] ?? 0, power)
+    if (fresh) {
+      for (const chip of ['cpu', 'gpu']) {
+        const power = sample[chip + '_power_w']
+        if (Number.isFinite(power)) this.peaks[chip] = Math.max(this.peaks[chip] ?? 0, power)
+      }
     }
     const data = Date.now() - this.updated > 3500 ? { state: 'unavailable' } : this.data
-    return { ...data, peaks: { ...this.peaks } }
+    return { ...data, peaks: { ...this.peaks }, cleared: Date.now() < this.clearedUntil }
   }
 }

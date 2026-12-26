@@ -262,28 +262,31 @@ cut.circle(M+57,H-479,53)
 c.clipPath(cut,stroke=0,fill=0)
 img('gaming-wheel',M+4,426,106,1)
 c.restoreState()
-little(M+122,447,'Watch the wheel',[
-    'Check the app name and FPS against',
-    'the display target. Turn for volume or',
+little(M+122,440,'Watch the wheel',[
+    'Flight Simulator uses a 60 FPS target.',
+    'Other games use your display refresh',
+    'rate (120 Hz here). Turn for volume or',
     'tap the center to mute. The FPS gauge',
     'returns after a moment.'],235)
 x=414
 cap(x,147,'TAP EITHER SQUARE IN A PAIR FOR DETAILS')
 rule(x,156,R,156,teal,1.1)
 for j,(label,body) in enumerate([
-    ('FPS and 1% low', ['See average FPS and the 1% and 0.1% lows over the last minute.',
-                        'Low values reveal slow frames that an average can hide.']),
-    ('Frame time and graph', ['Tap for 24 seconds of history, the worst frame and spike count.',
-                              'The gold line marks the frame budget, about 8.3 ms at 120 Hz.']),
+    ('FPS and 1% low', ['See average FPS and lows over the last minute. The 1% and 0.1%',
+                        'lows show a dash until 100 and 1,000 frames have arrived.']),
+    ('Frame time and hitches', ['Tap for 24 seconds of history. Gold marks the 16.7 ms budget at',
+                              '60 FPS. Pink marks pauses of at least 50 ms that exceed twice',
+                              'the recent median. A run of slow frames counts as one hitch.']),
     ('GPU load and temperature', ['Check graphics clock speed, fan speed, temperature and power.']),
-    ('CPU load and temperature', ['See the CPU clock, power draw and a load bar for each core.']),
-    ('VRAM and RAM', ['Compare used and free graphics memory and system memory.']),
-    ('GPU and CPU power', ['Check current watts and peak readings since you pressed 5.'])]):
-    little(x,[178,236,294,338,382,426][j],label,body,390)
-tip(x,465,'If you see a dash',[
-    'Keep the game in focus. The lows need 100 and 1,000 frames.',
-    'If frame data is unavailable, hardware readings still work.'])
-foot('Tap again or press E to return from details. While tiling, button 5 toggles Solo. Press 8 to exit tiling first.')
+    ('CPU load and temperature', ['Load stays within 0–100%. Tap for clock speed, watts and core loads.']),
+    ('VRAM and RAM', ['The VRAM meter turns amber at 80% and pink at 90%. Tap to',
+                     'compare used, free and total graphics and system memory.']),
+    ('GPU and CPU power', ['See current watts and peaks since entering Gaming or resetting.'])]):
+    little(x,[178,232,301,341,381,435][j],label,body,390)
+tip(x,467,'After loading, tap FPS or 1% LOW',[
+    'Tap RESET in the third square of the top row. CLEARED confirms',
+    'that frame history and power peaks have restarted. Tap Back.'])
+foot('Tap Back or press E to leave details. While tiling, button 5 toggles Solo. Press 8 to exit tiling first.')
 header(7,'Focus an app and press 8. Windows tile on its monitor and button 8 lights up green. Press 8 again to restore.')
 tx(M,146,'Page 3 while tiling is active',15,'B')
 rect(M,161,396,221,navy,8)

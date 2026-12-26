@@ -45,6 +45,7 @@ Run these commands from the project root.
 | `.\scripts\install\install-ct-autostart.ps1 -Handoff` | Start the tray dashboard and USB bridge at Windows sign-in, with a one-time handoff if the CT is busy |
 | `.\scripts\install\install-ct-autostart.ps1 -Uninstall` | Remove only the CT sign-in shortcut, leaving the running session alone |
 | `.\deck\control.ps1 Start` | Starts the dashboard if needed and connects when the CT is free |
+| `.\deck\control.ps1 Start -Gaming` | Start a stopped bridge directly on Gaming for this launch |
 | `.\deck\control.ps1 Start -Handoff` | If access is denied, stops this session's LogiPluginService once and retries. Other Logitech plugins may pause. |
 | `.\deck\control.ps1 Stop` | Releases USB and leaves the dashboard running |
 | `.\deck\control.ps1 Restore` | Stops the bridge and launches Logitech's plugin service |
@@ -92,7 +93,7 @@ above the press label. The bridge uses IDs 0–7 for physical buttons 1–8.
 | Charts 2/2 | Disk activity and temperature | Combined load and all temperatures | Network, Arrange, Close All |
 | Windows | Snap left, maximize, restore or minimize, snap right | Task View, show desktop | Files, Settings, Search, Snip |
 | Edit | Copy, paste | Select all, clipboard history, find, redo | Document start, page up, page down, document end |
-| Gaming | FPS, 1% low, frame time and 6-second graph | GPU and CPU load and temperature | VRAM and RAM in GB, GPU and CPU power |
+| Gaming | FPS, 1% low, frame time and 6-second graph | GPU and CPU load and temperature | VRAM usage and pressure, RAM, GPU and CPU power |
 
 **Status** has six pairs of squares. Each square has its own icon, label
 and live reading inside the physical dividers. Tap either half of a pair for
@@ -113,26 +114,41 @@ Both controls work across the two views.
 
 ### Gaming mode
 
-Focus a game and press **5**. The wheel shows the foreground app and FPS
-against the primary display refresh rate (120 Hz here). Green means at
-least 95% of target, amber at least 75%, pink below that. This target is a
-reference only. Turn for volume or tap to mute and the gauge returns after
-2.5 seconds. Press **5** again to return, or press **1–4** to leave.
+Focus a game and press **5**. The wheel compares FPS to a **60 FPS** target
+for FlightSimulator2024.exe and FlightSimulator.exe. Other apps use the
+primary display refresh rate (120 Hz here). Green means at least 95% of
+target, amber at least 75%, pink below that. The reference leaves the game
+and monitor settings unchanged. Turn for volume or tap to mute. The gauge
+returns after 2.5 seconds. Press **5** again to return, or **1–4** to leave.
 While tiling, **5** stays Solo. Exit tiling with **8** first.
 
-Tap either square in any pair for details on the CT. Tap again or press E
-to return. Frame time expands to 24 seconds of history. Each bar is the
-slowest frame in 100 ms. The gold line marks the target frame time. A spike
-is a frame longer than twice both the target time and the median frame
-time. CPU shows physical core loads (grouped above 16 cores). Power peaks
-start when you enter Gaming. System sensors continue without frame data.
+**After loading**, tap FPS or 1% LOW, then **RESET** in the third square of
+the top row. CLEARED confirms a fresh frame history and power peaks. Tap
+Back or press E to return. The game keeps focus. The FPS lows need 100 and
+1,000 fresh frames to appear. Power peaks start on entering Gaming or reset.
+
+Tap either square in any pair for details. Tap again outside RESET or press E
+to return. System sensors continue without frame data.
+
+- **Frame time** expands to 24 seconds of history. Each bar shows the worst
+  frame in 100 ms. The gold line is the budget (16.7 ms at 60 FPS). Pink
+  bars mark the onset of hitches. A frame must take at least 50 ms and
+  exceed twice the median of the preceding 15 frames (minimum five).
+  Consecutive qualifying frames count as one hitch.
+- **VRAM** shows usage in GB and as a percentage of graphics memory.
+  The meter turns amber at 80% and pink at 90%. Tap for used, free and total
+  memory alongside system RAM. These thresholds are usage indicators.
+- **CPU load** uses the dashboard's Windows processor utility, bounded to
+  0–100% on Gaming. The original counter remains available to charts.
+  Tap for clock, temperature, watts and per-core loads (grouped above 16 cores).
 
 The bridge starts a separate worker only on this page. It reads NVIDIA
 FrameView's per-frame pipe and selects the busiest swap chain of the
 foreground process, skipping the desktop, common browsers and launchers.
 Check the app name on the wheel. Other graphics apps can also produce
-frames. FPS uses the last second of intervals between presents. Average,
-spikes, worst frame and lows use up to 60 seconds in memory. Lows convert
+frames. FPS uses the last second of intervals between presents. The simulator
+can report slow loading screens once five intervals arrive. Average,
+hitches, worst frame and lows use up to 60 seconds in memory. Lows convert
 the mean of the slowest 1% and 0.1% of frame times to FPS after 100 and
 1,000 frames respectively. A dash indicates missing or insufficient data.
 Focus changes reset frame history. No overlay, injection or session files.

@@ -1,4 +1,4 @@
-param([ValidateSet('Start', 'Stop', 'Restore')][string]$Mode = 'Start', [switch]$Handoff)
+param([ValidateSet('Start', 'Stop', 'Restore')][string]$Mode = 'Start', [switch]$Handoff, [switch]$Gaming)
 $ErrorActionPreference = 'Stop'
 $entry = Join-Path $PSScriptRoot 'main.js'
 $root = Split-Path $PSScriptRoot -Parent
@@ -28,6 +28,7 @@ if (!$sample -or ((Get-Date) - $sample.LastWriteTime).TotalSeconds -gt 5) {
 }
 $arguments = @('"' + $entry + '" --log')
 if ($Handoff) { $arguments += '--handoff' }
+if ($Gaming) { $arguments += '--gaming' }
 $bridge = Start-Process -FilePath $node -ArgumentList $arguments -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -PassThru
 if ($bridge.WaitForExit(3500)) { Get-Content $log -Tail 10; throw 'USB connection failed' }
 Get-Content $log -Tail 6

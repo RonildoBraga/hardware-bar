@@ -15,6 +15,7 @@ from .window_api import foreground, identity
 
 ROOT = Path(__file__).resolve().parents[1]
 SDK = Path(os.environ["ProgramFiles"]) / "NVIDIA Corporation/FrameViewSDK/SDK/Public_Release"
+SIMULATORS = {"flightsimulator", "flightsimulator2024"}
 EXCLUDED = {
     "dwm", "explorer", "shellexperiencehost", "startmenuexperiencehost",
     "searchhost", "systemsettings", "taskmgr", "applicationframehost",
@@ -56,7 +57,13 @@ def core_load(groups):
             for group in groups if group and max(group) < len(load)]
 
 
-def monitor(stop, emit):
+def frame_profile(app, refresh):
+    if app.casefold() in SIMULATORS:
+        return 60, True
+    return (refresh if 20 <= refresh <= 1000 else 120), False
+
+
+def monitor(stop, emit, reset=None):
     frequency = c.c_longlong()
     c.windll.kernel32.QueryPerformanceFrequency(c.byref(frequency))
     frames = Frames(frequency.value)
@@ -67,9 +74,7 @@ def monitor(stop, emit):
         sdk = c.CDLL(str(ROOT / "vendor/ct-frameview/ct-frameview.dll"))
         sdk.closeFrames.restype = None
         try:
-            target = sdk.refreshRate()
-            if not 20 <= target <= 1000:
-                target = 120
+            refresh = sdk.refreshRate()
             result = sdk.openFrames()
             if result:
                 raise OSError(f"FrameView session error {result}")
@@ -80,8 +85,13 @@ def monitor(stop, emit):
                 pid = identity(foreground())[1]
                 if pid != previous:
                     previous, app = pid, app_name(pid)
+                    target, simulator = frame_profile(app, refresh)
                     frames.focus(pid if app else None, now)
                     emit(dict(state="waiting", target=target))
+                if reset is not None and reset.is_set():
+                    reset.clear()
+                    frames.reset(time.perf_counter())
+                    emit(dict(state="waiting", target=target, reset=True))
                 for _ in range(8):
                     size = sdk.readFrames(buf, len(buf))
                     if size < 0:
@@ -90,7 +100,7 @@ def monitor(stop, emit):
                         break
                     frames.feed(buf[:size])
                 if now >= due:
-                    stats = frames.snapshot(time.perf_counter(), target)
+                    stats = frames.snapshot(time.perf_counter(), simulator=simulator)
                     emit(dict(state="live" if stats else "waiting", target=target,
                               app=app if stats else "", cores=core_load(groups), **stats))
                     due = now + .5
@@ -101,16 +111,19 @@ def monitor(stop, emit):
 
 def main():
     stop = threading.Event()
+    reset = threading.Event()
 
     def parent():
         try:
-            os.read(sys.stdin.fileno(), 1)
+            while command := os.read(sys.stdin.fileno(), 1):
+                if command == b"R":
+                    reset.set()
         finally:
             stop.set()
 
     threading.Thread(target=parent, daemon=True).start()
     try:
-        monitor(stop, lambda data: print(json.dumps(data, separators=(",", ":")), flush=True))
+        monitor(stop, lambda data: print(json.dumps(data, separators=(",", ":")), flush=True), reset)
     except BrokenPipeError:
         pass
     except OSError as error:

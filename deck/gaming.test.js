@@ -4,6 +4,8 @@ import { createCanvas } from 'canvas'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { Controls } from './controls.js'
 import { Gaming } from './gaming.js'
+import { gameCard, performanceColor } from './game-cards.js'
+import catalog from './catalog.json' with { type: 'json' }
 import { Pages, keys, buttonColor, drawPanel, drawWheel } from './layout.js'
 
 const sample = {
@@ -79,12 +81,86 @@ test('unavailable frames never turn into zeroes or stale FPS, power peaks reset'
   assert.equal(g.snapshot({gpu_power_w:50}).peaks.gpu,50)
 })
 
+test('FPS reset is confined to its labeled square, and other taps still return', () => {
+  const pages = new Pages(), sent = []
+  const controls = new Controls(args => sent.push(args))
+  const tap = key => controls.touch(pages, {target:{screen:'center',key}})
+  pages.jump('Gaming')
+  tap(2)
+  assert.equal(pages.detail, 'game-frame')
+  tap(2)
+  tap(1)
+  assert.equal(pages.detail, 'game-fps')
+  tap(2)
+  assert.equal(pages.detail, 'game-fps')
+  assert.deepEqual(sent, [['game-reset']])
+  tap(3)
+  assert.equal(pages.detail, undefined)
+  pages.jump('Status')
+  tap(0)
+  tap(2)
+  assert.deepEqual(sent, [['game-reset']])
+})
+
+test('reset drops queued readings, waits for fresh power readings and keeps the worker', () => {
+  const g = new Gaming()
+  const writes = []
+  g.start = () => {}
+  g.setActive(true)
+  g.child = {stdin:{writable:true, write:cmd => writes.push(cmd)}}
+  g.receive({...sample.game,target:60})
+  g.snapshot(sample)
+  g.reset()
+  g.reset()
+  assert.deepEqual(writes, ['R'])
+  g.receive(sample.game)
+  const pending = g.snapshot(sample,false)
+  assert.equal(pending.target,60)
+  assert.equal(pending.fps,undefined)
+  assert.equal(pending.cleared,true)
+  assert.deepEqual(pending.peaks,{})
+  g.receive({state:'waiting',target:60,reset:true})
+  g.receive({state:'live',target:60,fps:51})
+  const fresh = g.snapshot({cpu_power_w:65, gpu_power_w:210})
+  assert.equal(fresh.fps,51)
+  assert.deepEqual(fresh.peaks,{cpu:65,gpu:210})
+})
+
+test('VRAM pressure tracks capacity, including exact thresholds and unavailable sensors', () => {
+  for (const [used, color, label] of [[0,'purple','VRAM 0%'],[7.9,'purple','VRAM 79%'],
+    [8,'gold','VRAM 80%'],[9,'rose','VRAM 90%'],[10.1,'rose','VRAM 100%']]) {
+    const card = gameCard('game-memory',{...sample,gpu_vram_used_gb:used})
+    assert.equal(card.readings[0].color,catalog.colors[color])
+    assert.equal(card.readings[0].label,label)
+    assert.equal(card.memory[0].free,Math.max(0,10-used).toFixed(1)+' GB')
+  }
+  const missing = gameCard('game-memory', {gpu_vram_used_gb:7, gpu_vram_total_gb:0})
+  assert.equal(missing.readings[0].meter,undefined)
+  assert.equal(missing.memory[0].free,'—')
+})
+
+test('Gaming bounds CPU load in both views and compares FPS with the selected target', () => {
+  for (const [raw,display] of [[138.4,'100%'],[-1,'0%'],[74.1,'74%'],[null,'—']]) {
+    const s = {...sample, cpu_pct:raw}
+    const cpu = gameCard('game-cpu',s)
+    assert.equal(cpu.readings[0].value,display)
+    assert.equal(cpu.stats[0][1],display)
+    assert.equal(gameCard('game-cpu',{cpu_pct:raw}).rows[1][1],display)
+    assert.equal(s.cpu_pct,raw)
+  }
+  assert.equal(performanceColor(51,60),catalog.colors.gold)
+  assert.equal(performanceColor(51,120),catalog.colors.rose)
+  assert.equal(gameCard('game-frame',{game:{target:60}}).stats[1][1],'16.7 ms')
+})
+
 test('every Gaming view fits the CT bezel with and without live frames', () => {
   const pages = new Pages()
   pages.jump('Gaming')
   const page = pages.current
   const c = createCanvas(360,270).getContext('2d')
-  for (const s of [sample, {}, {game:{state:'unavailable'}}, {...sample,volumePeek:true}]) {
+  const flight = {...sample,cpu_pct:138.4,gpu_vram_used_gb:10,
+    game:{...sample.game,app:'FlightSimulator2024',target:60,cleared:true}}
+  for (const s of [sample, flight, {}, {game:{state:'unavailable'}}, {...sample,volumePeek:true}]) {
     drawWheel(s,page,4,5)(c)
     for (const detail of [undefined,...page.tiles.map(t=>t.action)]) {
       drawPanel(s,page,[],[],detail)(c)

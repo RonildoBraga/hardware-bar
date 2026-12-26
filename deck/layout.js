@@ -273,12 +273,21 @@ function drawReading(c, cx, y, name, label, value, color) {
 function drawCard(c, x, y, card, color) {
   card.readings.forEach((r, i) => {
     const left = x + i * 90
-    if (r.trace) return framePlot(c, left, y, r.trace, r.budget, '6 SEC')
+    if (r.trace) return framePlot(c, left, y, r.trace, r.markers, r.budget, '6 SEC')
     drawReading(c, left + 45, y, r.icon, r.label, r.value, r.color ?? color)
+    drawMeter(c, left, y, r.meter, r.color)
   })
 }
 
-function framePlot(c, x, y, line, budget, label, all = line) {
+function drawMeter(c, x, y, load, color) {
+  if (!Number.isFinite(load)) return
+  c.fillStyle = '#3e5365'
+  c.fillRect(x+10, y+78, 70, 3)
+  c.fillStyle = color
+  c.fillRect(x+10, y+78, 70*load/100, 3)
+}
+
+function framePlot(c, x, y, line, markers, budget, label, all = line) {
   text(c, label, x+45, y+19, 13, colors.mint, safeWidth)
   if (!line.some(Number.isFinite)) return text(c, '—', x+45, y+53, 20, '#aab9cc')
   const limit = Math.max(budget * 2, ...all)
@@ -287,7 +296,7 @@ function framePlot(c, x, y, line, budget, label, all = line) {
   c.fillRect(x+10, y+76, 70, 1)
   line.forEach((ms, i) => {
     if (!Number.isFinite(ms)) return
-    c.fillStyle = ms > 2 * budget ? colors.rose : colors.mint
+    c.fillStyle = markers[i] ? colors.rose : colors.mint
     c.fillRect(x+10+i*70/60, y+76-height(ms), 1.3, height(ms))
   })
   c.fillStyle = colors.gold
@@ -304,7 +313,7 @@ function gameDetail(c, card, color) {
     text(c, name, x+45, 115, 15, color, safeWidth)
     text(c, value, x+45, 149, 19, '#f5f8ff', safeWidth)
     if (card.trace) {
-      framePlot(c, x, 180, card.trace.slice(i*60, i*60+60), card.budget,
+      framePlot(c, x, 180, card.trace.slice(i*60, i*60+60), card.markers.slice(i*60, i*60+60), card.budget,
         ['24–18 s','18–12 s','12–6 s','6–0 s'][i], card.trace)
     } else {
       // Up to 16 individual cores, grouped by contiguous ranges above 16.
@@ -355,8 +364,33 @@ function drawLayout(c, x, y, layout, selected) {
 function drawDetail(c, [label, card, color, , name], id) {
   glyph(c, name, color, 45, 45, 34)
   text(c, label, 135, 45, 18, color, safeWidth)
-  glyph(c, 'corner-up-left', '#c4d4e5', 225, 45, 26)
+  if (id === 'game-fps') {
+    const ink = card.cleared ? colors.mint : colors.gold
+    c.fillStyle = card.cleared ? '#123f39' : '#362c20'
+    c.beginPath()
+    c.roundRect(182, 2, 86, 86, 10)
+    c.fill()
+    glyph(c, card.cleared ? 'activity' : 'rotate-ccw', ink, 225, 31, 26)
+    text(c, card.cleared ? 'CLEARED' : 'RESET', 225, 62, 14, ink, safeWidth)
+  } else glyph(c, 'corner-up-left', '#c4d4e5', 225, 45, 26)
   text(c, 'Back', 315, 45, 18, '#c4d4e5', safeWidth)
+  if (card.memory) {
+    card.memory.forEach(({name, load, color, used, free, total}, row) => {
+      const y = 90*(row+1)
+      c.fillStyle = '#192431'
+      c.beginPath()
+      c.roundRect(2, y+2, 356, 86, 10)
+      c.fill()
+      const usage = load == null ? '—' : Math.floor(load) + '%'
+      const stats = [[name, usage], ['Used', used], ['Free', free], ['Total', total]]
+      stats.forEach(([title, value], i) => {
+        text(c, title, 45+90*i, y+25, 15, color, safeWidth)
+        text(c, value, 45+90*i, y+57, 19, '#f5f8ff', safeWidth)
+      })
+      drawMeter(c, 0, y, load, color)
+    })
+    return
+  }
   if (card.stats) return gameDetail(c, card, color)
   const rows = card.rows.length ? card.rows : [['Sensors', '—']]
   const network = id === 'network'
@@ -574,9 +608,10 @@ export function drawWheel(s, page = defaults.pages[0], index = 0, count = 1) {
     }
     if (game) {
       const live = game.state === 'live'
-      const hint = game.state === 'unavailable' ? 'FPS unavailable' :
+      const hint = game.state === 'unavailable' ? 'FPS unavailable' : game.cleared ? 'Stats reset' :
         game.state === 'starting' ? 'Starting…' : 'Focus a game'
-      text(c, live ? game.app.slice(0,18) : 'GAMING', 120, 58, 16, color, 140)
+      const title = game.app?.replace(/^FlightSimulator(2024)?$/i, (_, year) => year ? 'MSFS 2024' : 'MSFS')
+      text(c, live ? title?.slice(0,18) : 'GAMING', 120, 58, 16, color, 140)
       text(c, fmt(game.fps, ''), 120, 101, 51, '#ffffff', 156)
       text(c, live ? 'FPS  /  ' + game.target : hint, 120, 139, 16, color, 150)
       text(c, live ? '1% LOW   ' + fmt(game.low, '') : game.target ? game.target + ' FPS target' : 'Hardware live',
