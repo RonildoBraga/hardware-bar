@@ -11,10 +11,8 @@ import time
 import psutil
 
 from .frames import Frames
-from .window_api import foreground, identity
 
 ROOT = Path(__file__).resolve().parents[1]
-SDK = Path(os.environ["ProgramFiles"]) / "NVIDIA Corporation/FrameViewSDK/SDK/Public_Release"
 SIMULATORS = {"flightsimulator", "flightsimulator2024"}
 EXCLUDED = {
     "dwm", "explorer", "shellexperiencehost", "startmenuexperiencehost",
@@ -64,13 +62,16 @@ def frame_profile(app, refresh):
 
 
 def monitor(stop, emit, reset=None):
+    from .window_api import foreground, identity
+
+    sdk_dir = Path(os.environ["ProgramFiles"]) / "NVIDIA Corporation/FrameViewSDK/SDK/Public_Release"
     frequency = c.c_longlong()
     c.windll.kernel32.QueryPerformanceFrequency(c.byref(frequency))
     frames = Frames(frequency.value)
     buf = c.create_string_buffer(65536)
     groups = physical_cores()
     psutil.cpu_percent(percpu=True)
-    with os.add_dll_directory(str(SDK)):
+    with os.add_dll_directory(str(sdk_dir)):
         sdk = c.CDLL(str(ROOT / "vendor/ct-frameview/ct-frameview.dll"))
         sdk.closeFrames.restype = None
         try:

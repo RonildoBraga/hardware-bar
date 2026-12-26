@@ -5,7 +5,6 @@ import sys
 import time
 
 from .tiling import Session
-from .window_api import Desktop
 
 
 def run(desktop, commands, report):
@@ -45,4 +44,6 @@ def run(desktop, commands, report):
 
 
 if __name__ == "__main__":
+    from .window_api import Desktop
+
     run(Desktop(), sys.stdin, lambda state: print(json.dumps(state), flush=True))

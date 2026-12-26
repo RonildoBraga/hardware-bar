@@ -4,10 +4,12 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
+from _common import IS_WINDOWS
 from bar import deck
 
 
 class DeckTests(unittest.TestCase):
+    @unittest.skipUnless(IS_WINDOWS, "Windows CT launcher")
     def test_login_launch_uses_background_bridge_and_reads_brightness(self):
         with patch("bar.deck.subprocess.Popen") as spawn:
             deck.start_at_login()
@@ -18,6 +20,7 @@ class DeckTests(unittest.TestCase):
             for call in (bridge, brightness):
                 self.assertEqual(call.kwargs["creationflags"], deck.subprocess.CREATE_NO_WINDOW)
 
+    @unittest.skipUnless(IS_WINDOWS, "Windows sign-in task")
     def test_login_does_not_toggle_an_existing_dashboard(self):
         from bar import __main__, main
         with (patch.object(__main__, "setup_logging", return_value=(Mock(), None)),

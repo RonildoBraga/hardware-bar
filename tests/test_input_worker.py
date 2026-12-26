@@ -4,9 +4,13 @@ import time
 import unittest
 from unittest.mock import patch
 
-from deck import input_worker as worker
+from _common import IS_WINDOWS
+
+if IS_WINDOWS:
+    from deck import input_worker as worker
 
 
+@unittest.skipUnless(IS_WINDOWS, "Requires Windows native APIs")
 class InputTests(unittest.TestCase):
     def test_windows_abi_and_key_release_order(self):
         self.assertEqual(ctypes.sizeof(worker.Input), 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28)

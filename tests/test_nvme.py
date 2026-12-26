@@ -2,7 +2,10 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from bar import nvme
+from _common import IS_WINDOWS
+
+if IS_WINDOWS:
+    from bar import nvme
 
 
 def descriptor(model):
@@ -15,6 +18,7 @@ def sensors(*rows):
     )
 
 
+@unittest.skipUnless(IS_WINDOWS, "Requires Windows native APIs")
 class NvmeTests(unittest.TestCase):
     def test_only_valid_composite_temperature_is_used(self):
         self.assertEqual(nvme._temperature(sensors((1, 78), (0, 44))), 44)
