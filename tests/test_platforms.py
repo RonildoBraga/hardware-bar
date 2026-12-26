@@ -1,7 +1,11 @@
 """Check platform selection and the data shared by the dashboard, CT and charts."""
 
 from dataclasses import asdict
+import os
+from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -11,6 +15,20 @@ from bar.model import DISKS, Sample, _LhmReadings
 
 
 class PlatformTests(unittest.TestCase):
+    @unittest.skipUnless(IS_WINDOWS or IS_MACOS, "Desktop launchers")
+    def test_direct_file_shortcuts_can_load_their_backends(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as folder:
+            env = dict(os.environ, TMP=folder, TEMP=folder, TMPDIR=folder, PYTHONUTF8="1")
+            for module in ("audio", "brightness", "nightlight"):
+                with self.subTest(module=module):
+                    result = subprocess.run(
+                        [sys.executable, "-B", str(root / module / "core.py"), "--help"],
+                        cwd=folder, env=env, capture_output=True, encoding="utf8", timeout=30,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("Usage:", result.stdout)
+
     @unittest.skipUnless(IS_WINDOWS, "Windows dashboard")
     def test_windows_sign_in_keeps_dashboard_hidden_and_home_available(self):
         with (patch.object(sys, "argv", ["bar", "--ct-startup"]),
@@ -84,6 +102,29 @@ class PlatformTests(unittest.TestCase):
             bar.return_value.show.assert_called_once()
             floating.assert_called_once_with(bar.return_value)
             self.assertIsNone(main.PollWorker()._profiles)
+
+    @unittest.skipUnless(IS_MACOS, "Native Mac object bridge")
+    def test_mac_window_bridge_wraps_native_object_pointer(self):
+        import objc
+        from Foundation import NSObject
+        from bar.macwin import float_on_all_spaces
+
+        class HardwareBarTestView(NSObject):
+            def window(self):
+                return self
+
+            def setLevel_(self, level):
+                self.level = level
+
+            def setCollectionBehavior_(self, flags):
+                self.flags = flags
+
+        view = HardwareBarTestView.alloc().init()
+        widget = Mock()
+        widget.winId.return_value = objc.pyobjc_id(view)
+        self.assertTrue(float_on_all_spaces(widget))
+        self.assertEqual(view.level, 25)
+        self.assertTrue(view.flags & 1)
 
     @unittest.skipUnless(IS_MACOS, "Apple Silicon sensors")
     def test_mac_without_power_daemon_keeps_thermal_readings(self):

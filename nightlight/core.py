@@ -24,6 +24,9 @@ from pathlib import Path
 
 if __name__ == "__main__" and __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    # Older desktop shortcuts run this file from outside the project.
+    from nightlight.core import main
+    sys.exit(main())
 
 from _common import IS_MACOS, IS_WINDOWS, setup_logging
 

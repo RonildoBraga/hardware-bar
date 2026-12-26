@@ -23,6 +23,9 @@ from pathlib import Path
 
 if __name__ == "__main__" and __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    # Older desktop shortcuts run this file from outside the project.
+    from audio.core import main
+    sys.exit(main())
 
 from _common import IS_MACOS, IS_WINDOWS, setup_logging
 from ._types import OutputDevice  # noqa: F401  (re-exported for callers)
