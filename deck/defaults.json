@@ -5,7 +5,7 @@
     "1": "page-charts",
     "2": "page-windows",
     "3": "page-edit",
-    "4": "snip",
+    "4": "tile-toggle",
     "5": "output",
     "6": "task-manager",
     "7": "settings",
@@ -179,8 +179,10 @@
         },
         {
           "action": "search",
-          "span": 2,
-          "label": "Search"
+          "label": "SEARCH"
+        },
+        {
+          "action": "snip"
         }
       ]
     },

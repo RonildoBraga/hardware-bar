@@ -60,11 +60,12 @@ for offline tests.
 ### CT quick reference
 
 The first four round buttons go straight to a page. The active button lights
-up white. The other four are shortcuts that stay the same on every page.
+up white. Button 5 toggles [tiling mode](#tiling-mode) on the active monitor.
+Buttons 6 to 8 and the dials below show their normal assignments.
 
 | Round button | Page | Round button | Shortcut |
 |---|---|---|---|
-| 1 | Status | 5 | Screen snip |
+| 1 | Status | 5 | Tile windows or restore their original positions |
 | 2 | Charts (press again to switch views) | 6 | Switch audio output |
 | 3 | Windows | 7 | Task Manager |
 | 4 | Edit | 8 | Windows Settings |
@@ -88,7 +89,7 @@ above the press label. The bridge uses IDs 0–7 for physical buttons 1–8.
 | Status | CPU and GPU load and temperature | RAM and VRAM usage in percent and GB | P2 and T500 NVMe temperatures, download and upload rates |
 | Charts 1/2 | CPU and GPU load | CPU and GPU temperatures | RAM, Arrange, Close All |
 | Charts 2/2 | Disk activity and temperature | Combined load and all temperatures | Network, Arrange, Close All |
-| Windows | Snap left, maximize, restore or minimize, snap right | Task View, show desktop | File Explorer, Windows Search |
+| Windows | Snap left, maximize, restore or minimize, snap right | Task View, show desktop | File Explorer, Windows Search, Screen Snip |
 | Edit | Copy, paste | Select all, clipboard history, find, redo | Document start, page up, page down, document end |
 
 **Status** has six pairs of squares. Each square has its own icon, label
@@ -107,6 +108,53 @@ the busiest or hottest disk, while the full charts show individual drives.
 **Arrange** groups open charts on the primary monitor without overwriting
 saved positions. **Close All** closes only Hardware Bar chart windows.
 Both controls work across the two views.
+
+### Tiling mode
+
+Focus the window you want to give the most space, then press **5**. The CT
+opens the tiling controls on page **3** and button 5 turns green. Press **5**
+again to restore each window's original size, position and maximized state.
+**Keep** exits with the current arrangement instead. The other pages remain
+available. Return to the tiling controls with button **3**.
+
+| Control | While 5 is green |
+|---|---|
+| 6 | Cycle Center, Stack, Grid and Columns |
+| 7 | Promote the focused window to the main position |
+| 8 | Toggle Solo, filling the work area while keeping the taskbar visible |
+| A / B / C / D | Focus up / down / left / right |
+| Hold either Fn and press A / B / C / D | Swap windows in that direction |
+| E | Reset proportions and gaps |
+| Middle left dial | Resize the focused column. Press to reset widths |
+| Bottom left dial | Resize a window within a vertical stack. Press to reset heights |
+| Top right dial | Cycle focus. Press to promote |
+| Middle right dial | Adjust gaps in pixels. Press to reset to 10 px |
+
+The top row selects a layout directly. Center puts the main window in the
+middle with stacks to either side. With two windows, Center and Stack use a
+60/40 split. Grid shares rows and columns. Columns gives each app its own
+full-height strip. A single window occupies the available area.
+
+**Prev** and **Next** cycle focus. **Float** releases the current app to
+its original position. Focus it and tap **Rejoin** to tile it again.
+**Re-fit** reapplies the layout after a manual move. **Snip** captures a
+region, **Balance** resets sizes and gaps, and **Undo** steps back through
+recent layout adjustments. A change in the set of tiled windows clears
+that undo history. Brightness, scrolling, volume and the guide remain available.
+
+The session follows the monitor where you started. It leaves other displays,
+minimized windows, dialogs, overlays and Hardware Bar charts alone. New
+resizable windows join automatically. Apps with large minimum sizes can force
+overlap. If the wheel shows **Size limit**, try a different layout or float
+an app. A bridge stop or USB disconnect requests restoration. Snapshots live
+only in the worker's memory and cannot survive a forced worker termination.
+
+The local annotated tag `ct-pre-tiling-v1` marks the last working
+pre-tiling build. To try that version with a clean checkout, stop the
+bridge, run `git switch --detach ct-pre-tiling-v1` and restart the bridge.
+Return with `git switch feature/ct-tiling` while the bridge is stopped.
+The stock profile is versioned in `deck/defaults.json`. A local profile
+overrides it, so keep any custom profile backed up separately.
 
 **Windows** and **Edit** show wide shortcuts with an icon in the left
 square and the action and key combination in the right square. Both halves

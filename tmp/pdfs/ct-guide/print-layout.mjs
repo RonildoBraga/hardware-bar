@@ -14,7 +14,37 @@ function bindings(config) {
   }))
 }
 export const defaults = { ...configDefaults, pages: bindings(configDefaults) }
-const { actions, colors, icons } = catalog
+const { colors, icons } = catalog
+const layouts = ['center', 'stack', 'grid', 'columns']
+const tileActions = {
+  toggle: ['TILE', 'mint'], cycle: ['LAYOUT', 'purple'], promote: ['MAIN', 'gold'],
+  solo: ['SOLO', 'blue'], balance: ['BALANCE', 'blue', 'sliders-horizontal'],
+  undo: ['UNDO', 'purple', 'undo-2'], keep: ['KEEP', 'mint', 'save'],
+  prev: ['PREV', 'blue', 'chevron-left'], next: ['NEXT', 'blue', 'chevron-right'],
+  float: ['FLOAT', 'gold', 'panels-top-left'], refit: ['RE-FIT', 'mint', 'maximize-2'],
+  'reset-width': ['RESET'], 'reset-height': ['RESET'], 'reset-gap': ['RESET'],
+  ...Object.fromEntries([...layouts, 'up', 'down', 'left', 'right'].map(key => [key, [key.toUpperCase()]])),
+}
+const actions = { ...catalog.actions }
+for (const [name, [label, color = 'blue', icon]] of Object.entries(tileActions))
+  actions['tile-' + name] = { label, color, icon, tile: name }
+
+// Active bindings are temporary. Never persist them over a user's profile.
+export function tilingPage(page) {
+  const tiles = [...layouts, 'prev', 'next', 'float', 'refit', 'snip', 'balance', 'undo', 'keep']
+  return {
+    ...page, tiling: true,
+    buttons: {
+      ...page.buttons, 4:'tile-toggle', 5:'tile-cycle', 6:'tile-promote', 7:'tile-solo',
+      a:'tile-up', b:'tile-down', c:'tile-left', d:'tile-right', e:'tile-balance',
+      knobCL:'tile-reset-width', knobBL:'tile-reset-height', knobCR:'tile-reset-gap', knobTR:'tile-promote',
+    },
+    turns: { ...page.turns, knobCL:'width', knobBL:'height', knobCR:'gap', knobTR:'focus' },
+    tiles: page.name === 'Windows'
+      ? tiles.map(key => ({ action: key === 'snip' ? key : 'tile-' + key }))
+      : page.tiles,
+  }
+}
 const fmt = (n, unit = '%') => Number.isFinite(n) ? Math.round(n) + unit : '—'
 export const charts = new Set(['cpu', 'gpu', 'ram', 'net', 'cpu-temp', 'gpu-temp', 'disk-temps', 'temps', 'cpu-gpu', 'disk'])
 export const pageTarget = action => actions[action]?.page
@@ -50,6 +80,9 @@ const commands = new Map(Object.entries({
   'light+': ['brightness.client', '0', '5'], 'light-': ['brightness.client', '0', '-5'],
 }))
 export function command(action) {
+  const tile = actions[action]?.tile
+  if (tile === 'prev' || tile === 'next') return ['tiling','focus',tile === 'prev' ? -1 : 1]
+  if (tile) return ['tiling', tile]
   if (charts.has(action)) return ['bar.charts', action]
   if (Object.hasOwn(actions, action) && actions[action].keys) return ['shortcut', action]
   return commands.get(action)
@@ -60,6 +93,7 @@ export function dial(id, delta, page = defaults.pages[0]) {
   const ticks = Math.max(-5, Math.min(5, delta))
   const step = ticks * 2
   const turn = page.turns[id]
+  if (page.tiling && ['width','height','gap','focus'].includes(turn)) return ['tiling', turn, ticks]
   if (turn === 'volume') return ['audio', '--vol', String(step)]
   if (turn === 'fine') return ['audio', '--vol', String(ticks)]
   if (turn === 'scroll') return ['scroll', String(-ticks)]
@@ -75,6 +109,7 @@ export class Pages {
     if (!Array.isArray(config.pages) || !Number.isInteger(config.active) || !config.pages[config.active])
       throw Error('Invalid active page')
     this.pages = bindings(config)
+    this.standard = this.pages
     for (const p of this.pages) {
       if (!p.name || typeof p.name !== 'string' || typeof p.app !== 'string' ||
           !Array.isArray(p.tiles) ||
@@ -93,6 +128,17 @@ export class Pages {
     this.app = ''
   }
   get current() { return this.alternate ?? this.pages[this.index] }
+  setTiling(active) {
+    if (active === !!this.current.tiling) return
+    if (active) {
+      this.beforeTiling = this.index
+      this.pages = this.standard.map(tilingPage)
+      this.jump('Windows')
+    } else {
+      this.pages = this.standard
+      this.select(this.current.name === 'Windows' ? this.beforeTiling : this.index)
+    }
+  }
   jump(name) {
     const index = this.pages.findIndex(p => p.name === name)
     if (index === this.index && this.current.alternateTiles) {
@@ -214,6 +260,32 @@ function drawCard(c, x, y, card, color) {
   })
 }
 
+// Miniatures use the same three-window example so the first row is legible
+// even when the actual desktop has only one or two windows.
+const diagrams = {
+  center: [[0,0,11,34],[14,0,24,34],[41,0,11,34]],
+  stack: [[0,0,30,34],[33,0,19,15],[33,18,19,16]],
+  grid: [[0,0,25,15],[28,0,24,15],[0,18,25,16],[28,18,24,16]],
+  columns: [[0,0,15,34],[18,0,16,34],[37,0,15,34]],
+}
+function drawLayout(c, x, y, layout, selected) {
+  const ink = selected ? colors.mint : colors.blue
+  if (selected) {
+    c.strokeStyle = ink
+    c.lineWidth = 1.5
+    c.beginPath()
+    c.roundRect(x+8, y+8, 74, 74, 7)
+    c.stroke()
+  }
+  for (const [dx, dy, w, h] of diagrams[layout]) {
+    c.fillStyle = ink
+    c.beginPath()
+    c.roundRect(x+19+dx, y+15+dy, w, h, 2.5)
+    c.fill()
+  }
+  text(c, layout.toUpperCase(), x+45, y+66, 13, ink, safeWidth)
+}
+
 function drawDetail(c, [label, card, color, , name], id) {
   glyph(c, name, color, 45, 45, 34)
   text(c, label, 135, 45, 18, color, safeWidth)
@@ -323,14 +395,17 @@ export function drawPanel(s, page = defaults.pages[0], history = [], open = [], 
     const selected = cells.findIndex(cell => cell.action === detail)
     if (selected >= 0 && detailTarget(detail)) return drawDetail(c, items[selected], detailTarget(detail))
     cells.forEach(({action, start, span}, i) => {
-      const [label, val, color, , name] = items[i]
+      let [label, val, color, , name] = items[i]
       const x = start % 4 * 90, y = Math.floor(start / 4) * 90
       const preview = page.name === 'Charts' && charts.has(action)
-      const active = preview && open.includes(action)
+      const diagram = layouts.includes(actions[action].tile) && page.tiling
+      const active = diagram ? actions[action].tile === s.tile?.layout : preview && open.includes(action)
       c.fillStyle = active ? '#123f39' : val || preview ? '#192431' : '#223046'
       c.beginPath()
       c.roundRect(x + 2, y + 2, span * 90 - 4, 86, 10)
       c.fill()
+      if (diagram) return drawLayout(c, x, y, actions[action].tile, active)
+      if (action === 'tile-float' && s.tile?.floating) label = 'REJOIN'
       if (detailTarget(action)) return drawCard(c, x, y, val, color)
       if (preview) {
         if (span === 2) drawChartReading(c, x, y, action, items[i])
@@ -365,6 +440,10 @@ export function drawPanel(s, page = defaults.pages[0], history = [], open = [], 
 }
 
 export function reading(turn, s, index) {
+  if (turn === 'focus') return ['FOCUS', s.tile?.floating ? 'Float' :
+    (s.tile?.position || 0) + '/' + (s.tile?.count || 0), colors.mint]
+  if (['width','height','gap'].includes(turn))
+    return [turn.toUpperCase(), String(s.tile?.[turn] ?? '—'), turn === 'gap' ? colors.gold : colors.blue]
   if (turn === 'volume' || turn === 'fine')
     return [s.volume_muted ? 'MUTED' : turn === 'fine' ? 'FINE' : 'VOL',
       s.volume_pct, s.volume_muted ? colors.rose : colors.blue]
@@ -425,8 +504,11 @@ export function drawWheel(s, page = defaults.pages[0], index = 0, count = 1) {
     text(c, fmt(n, pages ? '' : '%'), 120, 103, 46, '#ffffff', 166)
     const hint = page.alternateTiles ? 'Press 2 to switch' : s.volume_muted ? 'Tap to unmute' : 'Tap to mute'
     const title = page.alternateTiles ? 'Charts ' + (page.second ? '2/2' : '1/2') : page.name
-    text(c, hint, 120, 140, 13, '#b5becb', 150)
-    text(c, title, 120, 176, 17, colors.mint, 146)
+    const mode = s.tile?.solo ? 'SOLO' : s.tile?.limited ? 'SIZE LIMIT' :
+      s.tile?.floating ? 'FLOAT' : s.tile?.layout?.toUpperCase()
+    const context = mode ? mode + '  ·  ' + s.tile.count + ' tiled' : hint
+    text(c, s.tileError || context, 120, 140, 13, s.tileError || s.tile?.limited ? colors.gold : '#b5becb', 150)
+    text(c, page.tiling && title === 'Windows' ? 'Tiling' : title, 120, 176, 17, colors.mint, 146)
     for (let i=0; i<count; i++) {
       c.fillStyle = i === index ? colors.mint : '#41536b'
       c.beginPath()
@@ -438,6 +520,8 @@ export function drawWheel(s, page = defaults.pages[0], index = 0, count = 1) {
 
 export function buttonColor(id, page, s) {
   const action = page.buttons[id]
+  if (action === 'tile-toggle') return page.tiling ? '#00ff82' : '#ff99b5'
+  if (action === 'tile-solo' && s.tile?.solo) return colors.gold
   const target = pageTarget(action)
   if (target) return target === page.name ? '#ffffff' : '#206099'
   if (action === 'mute' && s.volume_muted) return '#ff2848'
@@ -458,10 +542,12 @@ export function drawGuide(page, sample = {}) {
       c.arc(x, y, 17, 0, 2*Math.PI)
       c.fill()
       text(c, String(i+1), x, y, 16, color === '#206099' ? '#ffffff' : '#101925')
-      text(c, actions[page.buttons[i]]?.label || '—', x, y+34, 14, '#ffffff', safeWidth)
+      const label = page.tiling && i === 4 ? 'RESTORE' : page.tiling && i === 2 ? 'TILING' : actions[page.buttons[i]]?.label
+      text(c, label || '—', x, y+34, 14, '#ffffff', safeWidth)
     }
     const editor = page.buttons[3] === 'page-keys' ? 'Keys' : 'Edit'
-    const hints = [['A ↑   B ↓','C ←   D →','E   Esc'], ['Fn','‹ Pages ›'], ['Keyboard',editor], ['Tap to','return']]
+    const hints = page.tiling ? [['A B C D','Focus'], ['Fn + A-D','Swap'], ['E','Balance'], ['Tap to','return']]
+      : [['A ↑   B ↓','C ←   D →','E   Esc'], ['Fn','‹ Pages ›'], ['Keyboard',editor], ['Tap to','return']]
     hints.forEach((lines, i) => lines.forEach((line, j) => {
       text(c, line, 45 + 90*i, 225 + (j - (lines.length-1)/2)*22, 15,
         i === 3 ? colors.mint : i === 0 || j === 0 ? colors.blue : '#ffffff', safeWidth)

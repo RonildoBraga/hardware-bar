@@ -10,6 +10,7 @@ import { connect, bounded, release } from './usb.js'
 import { Controls } from './controls.js'
 import { keys, Pages, reading, drawPanel, drawSide, drawWheel, drawGuide, buttonColor, chartSample } from './layout.js'
 import { manageCharts, openCharts } from './charts.js'
+import { Tiler } from './tiling.js'
 
 const root = resolve(import.meta.dirname, '..')
 const python = join(root, '.venv', 'Scripts', 'python.exe')
@@ -65,6 +66,7 @@ function sendInput(args) {
 const busy = new Set()
 function run(args) {
   if (!args) return
+  if (args[0] === 'tiling') return tiler.send(args[1], args[2])
   if (args[0] === 'charts') return manageCharts(args[1])
   if (args[0] === 'shortcut' || args[0] === 'scroll' || (args[0] === 'audio' && args[1] !== '--cycle'))
     return sendInput(args)
@@ -110,10 +112,26 @@ function reload() {
 }
 function status(state) {
   try {
-    writeFileSync(statusFile, JSON.stringify({ state: configError || state, page: pages.current.name, time: Date.now() }))
+    writeFileSync(statusFile, JSON.stringify({ state: configError || state, page: pages.current.name, tile, time: Date.now() }))
   } catch { /* The dashboard may be reading the status file. */ }
 }
 const controls = new Controls(run)
+let tile, tileError, clearError
+const tiler = new Tiler(python, root, (next, error) => {
+  if (!!next !== !!tile) {
+    console.log(next ? 'Tiling enabled: ' + next.layout : 'Tiling ended')
+    controls.disconnect()
+    pages.setTiling(!!next)
+  }
+  tile = next
+  clearTimeout(clearError)
+  tileError = error
+  if (error) {
+    console.warn('Tiling:', error)
+    clearError = setTimeout(() => { tileError = undefined }, 2500)
+    clearError.unref()
+  }
+})
 
 function stopRequested() {
   try { return stopping || Number(readFileSync(stopFile, 'utf8')) >= started }
@@ -129,7 +147,8 @@ async function session(device) {
     device.on('rotate', ({ id, delta }) => console.log('Dial', id, delta))
     device.on('down', ({ id }) => console.log('Button', id))
   }
-  device.on('down', ({ id }) => controls.press(pages, pages.current.buttons[id]))
+  device.on('down', ({ id }) => controls.button(pages, id, true))
+  device.on('up', ({ id }) => controls.button(pages, id, false))
   device.on('rotate', event => controls.rotate(pages, event))
   device.on('touchstart', ({ changedTouches }) => {
     for (const touch of changedTouches) controls.touch(pages, touch)
@@ -141,6 +160,7 @@ async function session(device) {
   let last = {}, previous, refresh = 0, sample = {}
   while (connected && !stopRequested()) {
     reload()
+    pages.setTiling(!!tile)
     const sampleDue = Date.now() >= refresh
     if (sampleDue) {
       if (Date.now() - refresh > 3500) history.length = 0
@@ -150,14 +170,15 @@ async function session(device) {
       refresh = Date.now() + 1000
     }
     pages.focus(sample.ct_profile || '')
+    sample = { ...sample, tile, tileError }
     const { current: page, index } = pages
     // The side displays are shared. Only repaint them if a dial actually changes.
     if (previous !== page) last.center = last.knob = undefined
     const preview = page.name === 'Charts'
     if (preview && (previous !== page || sampleDue)) open = openCharts()
     const regions = [
-      controls.guide ? ['center', ['guide', sample.nightlight_on, sample.volume_muted], drawGuide(page, sample)]
-        : ['center', preview ? ['charts', refresh, open] : [pages.detail, keys(sample, page)],
+      controls.guide ? ['center', ['guide', sample.nightlight_on, sample.volume_muted, tile?.solo], drawGuide(page, sample)]
+        : ['center', preview ? ['charts', refresh, open] : [pages.detail, keys(sample, page), tile?.layout, tile?.floating],
           drawPanel(sample, page, history, open, pages.detail)],
       ...['L','R'].map(side => [
         side === 'L' ? 'left' : 'right',
@@ -168,7 +189,8 @@ async function session(device) {
         }),
         drawSide(side === 'L', sample, page, index),
       ]),
-      ['knob', reading(page.turns.knobCT, sample, index), drawWheel(sample, page, index, pages.pages.length)],
+      ['knob', [reading(page.turns.knobCT, sample, index), tile?.layout, tile?.count, tile?.solo,
+        tile?.limited, tile?.floating, tileError], drawWheel(sample, page, index, pages.pages.length)],
     ]
     for (const [name, data, draw] of regions) {
       const signature = JSON.stringify(data)
@@ -212,6 +234,7 @@ while (!stopRequested()) {
     status(/denied/i.test(error.message) ? 'Port busy' : 'Reconnecting')
   } finally {
     controls.disconnect()
+    await tiler.disconnect()
     worker?.stdin.end()
     worker = undefined
     await release(device)

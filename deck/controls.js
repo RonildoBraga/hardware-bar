@@ -8,6 +8,7 @@ export class Controls {
     this.guide = false
     this.cooldowns = new Map()
     this.pending = new Map()
+    this.fn = new Map()
   }
 
   allow(key, interval) {
@@ -24,12 +25,13 @@ export class Controls {
     }
     if (this.guide) {
       this.guide = false
-      if (action === 'escape') return
+      if (action === 'escape' || action === 'tile-balance') return
     }
-    if (pages.detail && action === 'escape') {
+    if (pages.detail && (action === 'escape' || action === 'tile-balance')) {
       pages.detail = undefined
       return
     }
+    if (action === 'tile-toggle' && !this.allow('tile-toggle', 350)) return
     const target = pageTarget(action)
     if (target) pages.jump(target)
     else if (detailTarget(action)) pages.detail = action
@@ -41,6 +43,27 @@ export class Controls {
       if (action === 'mute' && !this.allow('mute', 350)) return
       this.run(args)
     }
+  }
+
+  // A standalone Fn advances the page on release. With A-D it swaps two
+  // windows without ever sending an arrow key to the foreground app.
+  button(pages, id, down) {
+    const action = pages.current.buttons[id]
+    if (pages.current.tiling && (id === 'fnL' || id === 'fnR')) {
+      if (down) this.fn.set(id, false)
+      else {
+        if (this.fn.get(id) === false) this.press(pages, action)
+        this.fn.delete(id)
+      }
+      return
+    }
+    if (!down) return
+    if (this.fn.size && pages.current.tiling && ['a','b','c','d'].includes(id)) {
+      for (const key of this.fn.keys()) this.fn.set(key, true)
+      this.run(['tiling', 'swap-' + action.slice(5)])
+      return
+    }
+    this.press(pages, action)
   }
 
   touch(pages, { target, x, y }) {
@@ -88,6 +111,7 @@ export class Controls {
   }
 
   disconnect() {
+    this.fn.clear()
     for (const entry of this.pending.values()) clearTimeout(entry.timer)
     this.pending.clear()
     this.guide = false

@@ -9,7 +9,6 @@ import json
 D=Path(__file__).resolve().parent
 root=Path.cwd()
 catalog=json.loads((root/'deck/catalog.json').read_text(encoding='utf-8'))['actions']
-config=json.loads((root/'deck/config.local.json').read_text(encoding='utf-8'))
 out=root/'output/pdf/Loupedeck CT - Quick Guide.pdf'
 W,H=landscape(A4)
 for f,name in [('R','segoeui'),('S','seguisb'),('B','segoeuib'),('X','seguisym')]:
@@ -19,12 +18,12 @@ mint='#6EF2CA'; pale='#E9F6F4'; muted='#51697E'; frost='#EFF5F9'
 c=Canvas(str(out),pagesize=(W,H),pageCompression=1)
 c.setTitle('Loupedeck CT | Pages and shortcuts')
 c.setAuthor('Hardware Bar')
-c.setSubject('Loupedeck CT quick guide for Windows. Physical controls, Status, Charts, Windows and Edit.')
+c.setSubject('Loupedeck CT quick guide for Windows. Physical controls, Status, Charts, Windows, Edit and Tiling.')
 c.setViewerPreference('DisplayDocTitle', 'true')
 M=34; R=W-M
-labels=['Overview','Controls','1   Status','2   Charts','3   Windows','4   Edit']
-titles=['Loupedeck CT at a glance','Dials, wheel and keys','Status','Charts','Windows','Edit']
-targets=['overview','controls','status','charts','windows','edit']
+labels=['Overview','Controls','1   Status','2   Charts','3   Windows','4   Edit','5   Tiling']
+titles=['Loupedeck CT at a glance','Dials, wheel and keys','Status','Charts','Windows','Edit','Tiling mode']
+targets=['overview','controls','status','charts','windows','edit','tiling']
 def col(x):return HexColor(x)
 def rect(x,y,w,h,color,r=0):
     c.setFillColor(col(color))
@@ -66,7 +65,7 @@ def header(i,sub):
         for j in range(4):rect(M+j*6.8,14+r*6.6,5,4.9,mint if j<2 and r==0 else '#91C9E9',1)
     tx(M+36,28,'Loupedeck CT',15,'B',white)
     link(0,25,5,157,34)
-    edges=[267,355,443,535,626,734,R+5]
+    edges=[222,313,399,480,561,658,733,R+5]
     for j,s in enumerate(labels):
         l,h=edges[j:j+2]
         if j==i:
@@ -85,7 +84,7 @@ def foot(hint):
     tx(R-85,573,'Overview',10.4,'B',teal,'r')
     link(0,R-150,554,76,30)
     rule(R-69,562,R-69,576,line)
-    tx(R,573,'0'+str(idx+1)+'  /  06',10.5,'S',gray,'r')
+    tx(R,573,'0'+str(idx+1)+'  /  07',10.5,'S',gray,'r')
     c.showPage()
 def key(action):
     names={'PGUP':'Page Up','PGDN':'Page Down','ESC':'Esc','PLUS':'+','MINUS':'-'}
@@ -106,7 +105,7 @@ def table_head(x,y,width,cols):
 header(0,'Press a round button to choose a page or run a shortcut. The active page button lights up white.')
 img('device',24,137,434,648/742)
 # The diagram mirrors the controls and links within the guide.
-for a in range(4):link(a+2,24+434*(34+87.14*a)/742,137+434*356/742,38,38)
+for a in range(5):link(a+2,24+434*(34+87.14*a)/742,137+434*356/742,38,38)
 for a in [38,643]:link(1,24+434*a/742,177,36,155)
 link(1,178,379,122,125)
 x=477
@@ -121,19 +120,20 @@ for j,(title,description) in enumerate([
     if j<3: rule(x+34,197+43*j,R,197+43*j)
 cap(x,353,'QUICK ACTIONS   /   BUTTONS 5 TO 8')
 rule(x,362,R,362,teal,1.1)
-for j,(s,k,cl) in enumerate([('Screen snip','snip','#FF99B5'),('Next audio output',None,'#C8A5FF'),('Task Manager','task-manager','#65DFB5'),('Windows Settings','settings','#F4C36B')]):
+for j,(s,k,cl) in enumerate([('Tiling mode',None,'#FF99B5'),('Next audio output',None,'#C8A5FF'),('Task Manager','task-manager','#65DFB5'),('Windows Settings','settings','#F4C36B')]):
     y=384+31*j
     number(x+12,y,j+5,10,cl,navy)
     tx(x+34,y+4,s,11.9,'S')
-    tx(R-4,y+4,key(k) if k else 'Cycle devices',10.7,'S',muted,'r')
+    tx(R-4,y+4,key(k) if k else ('Tile / restore' if j == 0 else 'Cycle devices'),10.7,'S',muted,'r')
+    if j==0:link(6,x,y-12,R-x,26)
     if j<3:rule(x+34,y+15.5,R,y+15.5)
 tx(x,519,'Dials, wheel and keys',12,'B',teal)
 chev(x+136,515,teal)
 link(1,x-3,501,164,28)
 tx(241,530,'Press the bottom-right dial for help on the CT.',11,'S',gray,'c')
-foot('Click a tab, a page name or buttons 1 to 4 in the diagram. The readings are examples.')
+foot('Click a tab, a page name or buttons 1 to 5 in the diagram. The readings are examples.')
 
-header(1,'The controls work across all four pages. Each side display shows the turn action above the press action.')
+header(1,'These are the normal controls. When button 5 glows green, use the Tiling tab for the alternate shortcuts.')
 def dial_table(x,title,rows):
     tx(x,148,title,16,'B')
     table_head(x,171,371,[(0,'POSITION'),(72,'TURN LEFT / RIGHT'),(251,'PRESS')])
@@ -225,10 +225,11 @@ shortcut_table([
 ('task-view','Task view','See open windows'),
 ('desktop','Show desktop','Hide or restore windows'),
 ('explorer','Files','Open File Explorer'),
-('search','Search','Open Windows Search')],151,35)
+('search','Search','Open Windows Search'),
+('snip','Snip','Capture a screen region')],151,31.5)
 demo('Put two windows side by side',['Select your first window and tap Left.'],['Choose the second window in Snap Assist,','or select it yourself and tap Right.'])
 tip(414,465,'What Restore does',['Restore sends Win + Down. From a maximized window, one','tap restores its size. A second tap can minimize it.'])
-foot('Use round button 7 for Task Manager and 8 for Windows Settings from any page.')
+foot('When button 5 glows green, button 3 opens the tiling controls. Snip is still available there.')
 header(5,'Click in the document or text field first. Press the keyboard key to switch between Edit and your previous page.')
 single_screen('edit')
 shortcut_table([
@@ -245,6 +246,44 @@ shortcut_table([
 demo('Copy text between tabs',['Select the text, press 4 and tap Copy.'],['Turn the bottom-left dial to the destination tab.','Click in the text field and tap Paste.'])
 tip(414,465,'Paste an earlier item',['Tap Clipboard, then choose a saved item. Windows may ask','you to enable clipboard history the first time.'])
 foot('Undo and Save are physical keys. Release Ctrl, Shift, Alt and Win before using shortcuts or scrolling.')
+header(6,'Focus an app and press 5. Windows tile on its monitor and button 5 lights up green. Press 5 again to restore.')
+tx(M,146,'Page 3 while tiling is active',15,'B')
+rect(M,161,396,221,navy,8)
+img('tiling',M+4,165,388,270/492)
+little(M,409,'Pick a layout',[
+    'Center gives the main app the middle of the screen. Stack puts',
+    'it on the left. With two apps, both use a 60/40 split. Grid and',
+    'Columns share the available space more evenly.'],395)
+little(M,489,'Work with one app',[
+    'Float releases the focused app. Select it and tap Rejoin to bring',
+    'it back. Re-fit rearranges the tiles after a manual move.'],395)
+x=458
+table_head(x,145,R-x,[(0,'BUTTON'),(114,'ACTION WHILE TILING')])
+for j,(k,s) in enumerate([
+    ('6','Cycle the four layouts'),
+    ('7','Make the focused app the main tile'),
+    ('8','Toggle a full-size view of one app'),
+    ('A / B / C / D','Focus up / down / left / right'),
+    ('Fn + A / B / C / D','Swap tiles in that direction'),
+    ('E or Balance','Reset the sizes and gaps')]):
+    y=174+j*24
+    tx(x,y,k,11.1,'B',limit=112)
+    tx(x+114,y,s,11.1,'R',gray,limit=234)
+    rule(x,y+8,R,y+8)
+table_head(x,327,R-x,[(0,'DIAL'),(114,'TURN / PRESS')])
+for j,(k,s) in enumerate([
+    ('Middle left','Resize column / reset widths'),
+    ('Bottom left','Resize a stacked tile / reset heights'),
+    ('Top right','Cycle apps / promote to main'),
+    ('Middle right','Adjust gaps / reset to 10 pixels')]):
+    y=356+j*24
+    tx(x,y,k,11.1,'B')
+    tx(x+114,y,s,11.1,'R',gray,limit=234)
+    rule(x,y+8,R,y+8)
+tip(x,464,'Three ways to go back',[
+    'Undo reverses a layout adjustment. Keep exits with the',
+    'new positions. Button 5 restores the original positions.'])
+foot('New windows join automatically. If you see Size Limit, try another layout or float an app that needs more room.')
 c.save()
 print(out)
 
