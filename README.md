@@ -61,7 +61,8 @@ for offline tests.
 
 The first four round buttons go straight to a page. The active button lights
 up white. Button 5 toggles [tiling mode](#tiling-mode) on the active monitor.
-Buttons 6 to 8 and the dials below show their normal assignments.
+Button 6 always switches audio output. Buttons 7 and 8 and the dials below
+show their normal assignments.
 
 | Round button | Page | Round button | Shortcut |
 |---|---|---|---|
@@ -119,7 +120,7 @@ available. Return to the tiling controls with button **3**.
 
 | Control | While 5 is green |
 |---|---|
-| 6 | Cycle Center, Stack, Grid and Columns |
+| 6 | Switch audio output, as on every page |
 | 7 | Promote the focused window to the main position |
 | 8 | Toggle Solo, filling the work area while keeping the taskbar visible |
 | A / B / C / D | Focus up / down / left / right |
@@ -130,7 +131,8 @@ available. Return to the tiling controls with button **3**.
 | Top right dial | Cycle focus. Press to promote |
 | Middle right dial | Adjust gaps in pixels. Press to reset to 10 px |
 
-The top row selects a layout directly. Center puts the main window in the
+Tap **Center**, **Stack**, **Grid** or **Columns** in the top row of the
+tiling touchscreen to switch layouts. Center puts the main window in the
 middle with stacks to either side. With two windows, Center and Stack use a
 60/40 split. Grid shares rows and columns. Columns gives each app its own
 full-height strip. A single window occupies the available area.

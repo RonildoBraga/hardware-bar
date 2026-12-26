@@ -146,7 +146,7 @@ class SessionTests(unittest.TestCase):
 
         for ending in ["restore","keep",None]:
             d, states = Desktop(), []
-            run(d, commands("start", "cycle", *([ending] if ending else [])), states.append)
+            run(d, commands("start", "stack", *([ending] if ending else [])), states.append)
             self.assertEqual([s["layout"] for s in states], ["center", "stack"])
             self.assertEqual(d.windows == d.original, ending != "keep")
         d = Desktop()
@@ -156,7 +156,7 @@ class SessionTests(unittest.TestCase):
 
     def test_no_start_or_stale_start_cannot_move_anything(self):
         d = Desktop()
-        for name in ("poll", "cycle", "start"):
+        for name in ("poll", "stack", "start"):
             run(d, [json.dumps(dict(action=name, at=0))], lambda x: None)
         self.assertEqual(d.moved, [])
         d.windows.clear()

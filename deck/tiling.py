@@ -218,8 +218,8 @@ class Session:
                 self.select(neighbor(self.rects, key, name))
             return
         before = deepcopy(p)
-        if name in LAYOUTS or name == "cycle":
-            p.layout = LAYOUTS[(LAYOUTS.index(p.layout) + 1) % len(LAYOUTS)] if name == "cycle" else name
+        if name in LAYOUTS:
+            p.layout = name
             p.widths.clear()
             p.heights.clear()
         elif name == "gap":

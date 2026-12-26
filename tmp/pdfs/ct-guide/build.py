@@ -250,7 +250,7 @@ header(6,'Focus an app and press 5. Windows tile on its monitor and button 5 lig
 tx(M,146,'Page 3 while tiling is active',15,'B')
 rect(M,161,396,221,navy,8)
 img('tiling',M+4,165,388,270/492)
-little(M,409,'Pick a layout',[
+little(M,409,'Tap a layout in the top row',[
     'Center gives the main app the middle of the screen. Stack puts',
     'it on the left. With two apps, both use a 60/40 split. Grid and',
     'Columns share the available space more evenly.'],395)
@@ -260,7 +260,7 @@ little(M,489,'Work with one app',[
 x=458
 table_head(x,145,R-x,[(0,'BUTTON'),(114,'ACTION WHILE TILING')])
 for j,(k,s) in enumerate([
-    ('6','Cycle the four layouts'),
+    ('6','Switch audio output as usual'),
     ('7','Make the focused app the main tile'),
     ('8','Toggle a full-size view of one app'),
     ('A / B / C / D','Focus up / down / left / right'),

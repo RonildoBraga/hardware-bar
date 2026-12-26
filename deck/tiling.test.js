@@ -26,7 +26,6 @@ test('button 5 requests tiling once, waits for confirmation and restores normal 
   pages.setTiling(true)
   assert.equal(pages.current.name,'Windows')
   assert.equal(buttonColor(4,pages.current,{}),'#00ff82')
-  press(12)
   press(13)
   press(14)
   press(8)
@@ -34,7 +33,7 @@ test('button 5 requests tiling once, waits for confirmation and restores normal 
   assert.equal(pages.current.tiling,true)
   controls.cooldowns.clear()
   press(11)
-  assert.deepEqual(sent.slice(1),['cycle','promote','solo','toggle'].map(k=>['tiling',k]))
+  assert.deepEqual(sent.slice(1),['promote','solo','toggle'].map(k=>['tiling',k]))
   pages.setTiling(false)
   assert.equal(pages.current.name,'Charts')
   assert.equal(pages.current.buttons[5],'output')
@@ -44,6 +43,20 @@ test('button 5 requests tiling once, waits for confirmation and restores normal 
   assert.equal(pages.current.name,'Edit')
   pages.jump('Windows')
   assert.equal(tileAt(pages.current,11),'snip')
+})
+
+test('round button 6 switches audio output on every page, including while tiling', () => {
+  const {pages, sent, press} = setup()
+  for (const active of [false, true, false]) {
+    pages.setTiling(active)
+    for (const code of [7, 8, 8, 9, 10]) {
+      press(code)
+      const page = pages.current
+      press(12)
+      assert.equal(pages.current, page)
+      assert.deepEqual(sent.splice(0), [['audio','--cycle']])
+    }
+  }
 })
 
 test('Fn plus arrows swap tiles once, standalone Fn switches pages on release', () => {

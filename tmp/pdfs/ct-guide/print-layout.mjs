@@ -17,7 +17,7 @@ export const defaults = { ...configDefaults, pages: bindings(configDefaults) }
 const { colors, icons } = catalog
 const layouts = ['center', 'stack', 'grid', 'columns']
 const tileActions = {
-  toggle: ['TILE', 'mint'], cycle: ['LAYOUT', 'purple'], promote: ['MAIN', 'gold'],
+  toggle: ['TILE', 'mint'], promote: ['MAIN', 'gold'],
   solo: ['SOLO', 'blue'], balance: ['BALANCE', 'blue', 'sliders-horizontal'],
   undo: ['UNDO', 'purple', 'undo-2'], keep: ['KEEP', 'mint', 'save'],
   prev: ['PREV', 'blue', 'chevron-left'], next: ['NEXT', 'blue', 'chevron-right'],
@@ -35,7 +35,7 @@ export function tilingPage(page) {
   return {
     ...page, tiling: true,
     buttons: {
-      ...page.buttons, 4:'tile-toggle', 5:'tile-cycle', 6:'tile-promote', 7:'tile-solo',
+      ...page.buttons, 4:'tile-toggle', 6:'tile-promote', 7:'tile-solo',
       a:'tile-up', b:'tile-down', c:'tile-left', d:'tile-right', e:'tile-balance',
       knobCL:'tile-reset-width', knobBL:'tile-reset-height', knobCR:'tile-reset-gap', knobTR:'tile-promote',
     },
