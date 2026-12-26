@@ -226,11 +226,30 @@ Home toggles the dashboard. Keyboard jumps to Edit and back. Undo, Save and
 Enter send Ctrl+Z, Ctrl+S and Enter. A/B/C/D are up/down/left/right, and E is
 Escape. Shortcuts go to the focused app and depend on its bindings. The bridge
 skips key and scroll events while a keyboard modifier is held. USB reconnects do not replay
-inputs. The previous layout on this workstation is backed up locally in
-`.charts/ct-before-simplifying.json`.
+inputs.
 
 The official bindings below can be used
 when the USB bridge is stopped.
+
+### Restore the stable CT setup
+
+The annotated tag `ct-stable-v1` preserves the reboot-tested direct USB setup,
+including the six modes, button 5 for Gaming, button 8 for Tiling, the
+sign-in task installer and the [quick guide](output/pdf/Loupedeck%20CT%20-%20Quick%20Guide.pdf).
+
+1. Exit Tiling so windows return to their original positions. Stop the bridge
+   with `.\deck\control.ps1 Stop`, then choose **Quit hardware monitor** in the
+   tray menu.
+2. Save any local work and check `git status`. Move any `deck/config.local.json`
+   override aside so the saved `deck/defaults.json` takes effect.
+3. With a clean working tree, run `git switch -c restore-ct-stable-v1 ct-stable-v1`
+   from the project root. Use a new branch name if that branch already exists.
+4. On the original PC, keep the existing Python environment, Node dependencies
+   and FrameView DLL. The local backup at
+   `%LOCALAPPDATA%\HardwareBar\Backups\ct-stable-v1` includes recovery notes
+   for files outside Git. Keep the Options+ background plugin switch off.
+5. Run `.\scripts\install\install-ct-autostart.ps1` and sign in again, or
+   run the **Hardware Bar CT** task in Task Scheduler to start immediately.
 
 ## LibreHardwareMonitor (CPU + SSD temps, CPU power, fan tachos)
 

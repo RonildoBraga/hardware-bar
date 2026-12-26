@@ -13,3 +13,5 @@ LOUPEDECK.md
 .claude/
 deck/node_modules/
 deck/config.local.json
+tmp/pdfs/ct-guide/preview-*.png
+tmp/pdfs/ct-guide/device-test.png
