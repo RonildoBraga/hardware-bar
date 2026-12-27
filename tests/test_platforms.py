@@ -134,7 +134,7 @@ class PlatformTests(unittest.TestCase):
 
     @unittest.skipUnless(IS_MACOS, "Mac bridge launch")
     def test_mac_starts_the_ct_bridge_only_when_asked(self):
-        for args, calls in ((["bar"], 0), (["bar", "--ct-startup"], 1)):
+        for args, calls in ((["bar"], 0), (["bar", "--ct-startup"], 1), (["bar", "--ct"], 1)):
             with (self.subTest(args=args), patch.object(sys, "argv", args),
                   patch.object(__main__, "setup_logging", return_value=(Mock(), None)),
                   patch.object(main, "main", return_value=0),

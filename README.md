@@ -116,7 +116,8 @@ npm --prefix deck ci
 ```
 
 Open **… → Loupedeck CT** in the dashboard or menu bar menu to start or stop USB.
-`python -m bar --ct-startup` starts the dashboard hidden together with the bridge.
+`python -m bar --ct` starts the dashboard and the bridge together. `--ct-startup` does
+the same with the dashboard hidden.
 
 **Allow Accessibility once.** Shortcuts, scrolling, window snapping and tiling
 control other apps, so macOS asks for this permission the first time you use one.
