@@ -109,7 +109,7 @@ def node():
 
 def set_running(start):
     args = [node(), str(ROOT / "main.js"), "--log" if start else "--stop"]
-    if start and not (ROOT / "node_modules").is_dir():
+    if start and not IS_WINDOWS and not (ROOT / "node_modules").is_dir():
         raise FileNotFoundError("The bridge is not installed. Run: npm --prefix deck ci")
     subprocess.Popen(args, cwd=ROOT, **background())
 
