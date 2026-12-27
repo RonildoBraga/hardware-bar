@@ -3,6 +3,7 @@ name: Platform tests
 on:
   push:
     branches: ['**']
+  pull_request:
 
 permissions:
   contents: read
@@ -26,7 +27,19 @@ jobs:
           python-version: '3.13'
           cache: pip
       - run: python -m pip install -r requirements.txt
+      - if: runner.os == 'Windows'
+        run: python -m pip install ruff==0.17.8
+      - if: runner.os == 'Windows'
+        run: python -m ruff check --select E9,F .
       - run: python -m unittest discover -v
+      - name: Test cooling policy, sensor recovery and watchdog with simulated hardware
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($check in 'test-fan-policy', 'test-cooling-samples', 'test-fan-watch') {
+            pwsh -NoProfile -File "./tests/$check.ps1"
+            if ($LASTEXITCODE) { throw "$check failed" }
+          }
       - if: runner.os == 'Windows'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:

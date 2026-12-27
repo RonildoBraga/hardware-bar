@@ -1,10 +1,12 @@
-import { command, dial, pageTarget, detailTarget, tileAt } from './layout.js'
+import { command, dial, pageTarget, detailTarget, systemChart, tileAt } from './layout.js'
+import { CoolingWheel } from './cooling.js'
 
 // Keep shortcuts global across pages. Only explicit input events
 // dispatch actions. Rendering, reloading and reconnecting have no side effects.
 export class Controls {
   constructor(run) {
     this.run = run
+    this.cooling = new CoolingWheel(run)
     this.guide = false
     this.cooldowns = new Map()
     this.pending = new Map()
@@ -19,6 +21,12 @@ export class Controls {
   }
 
   press(pages, action) {
+    if (pages.current.name === 'Cooling' && action === 'mute') {
+      if (this.guide) { this.guide = false; return }
+      if (this.allow('cooling', 300)) this.cooling.tap()
+      return
+    }
+    this.cooling.reset()
     if (action === 'guide') {
       this.guide = !this.guide
       return
@@ -73,14 +81,20 @@ export class Controls {
       return
     }
     if (target.screen === 'center') {
+      this.cooling.reset()
       if (pages.detail === 'game-fps' && pages.current.name === 'Gaming' && target.key === 2) {
         this.run(['game-reset'])
+        return
+      }
+      const chart = systemChart(pages.current, pages.detail)
+      if (chart && target.key === 2) {
+        if (this.allow('chart-' + chart, 500)) this.run(command(chart))
         return
       }
       if (pages.detail) pages.detail = undefined
       else this.press(pages, tileAt(pages.current, target.key))
     }
-    // Ignore fingers resting on the ring during a volume adjustment.
+    // Ignore fingers resting on the ring during a wheel adjustment.
     if (target.screen === 'knob' && Math.hypot(x - 120, y - 120) <= 74)
       this.press(pages, pages.current.buttons.knobCT)
   }
@@ -88,6 +102,10 @@ export class Controls {
   rotate(pages, { id, delta }) {
     if (!Number.isInteger(delta) || !delta) return
     const page = pages.current
+    if (id === 'knobCT' && page.name === 'Cooling') {
+      if (!this.guide) this.cooling.turn(page, delta)
+      return
+    }
     const turn = page.turns[id]
     if (turn === 'pages') {
       this.guide = false
@@ -117,6 +135,8 @@ export class Controls {
   }
 
   disconnect() {
+    this.cooling.reset()
+    this.cooling.fan = undefined
     this.volumeUntil = 0
     this.fn.clear()
     for (const entry of this.pending.values()) clearTimeout(entry.timer)

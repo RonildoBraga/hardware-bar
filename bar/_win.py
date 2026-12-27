@@ -24,7 +24,7 @@ import psutil
 import pynvml
 import requests
 
-from .nvme import NvmeSensors
+from .nvme import NvmeSensors, drive_letters
 from .model import (
     AIO_FAN_NUMBER,
     CASE_FAN_NUMBERS,
@@ -38,7 +38,7 @@ from .model import (
 
 log = logging.getLogger("bar")
 
-LHM_URL = "http://localhost:8085/data.json"
+LHM_URL = "http://127.0.0.1:8085/data.json"
 LHM_TIMEOUT_S = 0.5
 LHM_CACHE_TTL_S = 30.0
 LHM_FAILURE_LOG_INTERVAL_S = 30.0
@@ -113,6 +113,8 @@ class WindowsBackend:
 
         self._cpu_utility = CpuUtility()
         self._nvme = NvmeSensors({d.lhm_model: d.label for d in DISKS if d.nvme})
+        self._letters: dict[int, str] = {}
+        self._letters_due = 0.0
 
         # LHM auto-spawn: set once per backend lifetime on first unreachable
         # LHM, so we don't spam schtasks every second.
@@ -181,7 +183,15 @@ class WindowsBackend:
         # Some storage controllers expose the NVMe drives only through Windows.
         # Keep LHM's value for any field the driver cannot supply.
         native = self._nvme.sample()
-        for disk in s.disks:
+        now = time.monotonic()
+        if now >= self._letters_due:
+            self._letters = drive_letters()
+            self._letters_due = now + 60
+        for spec, disk in zip(DISKS, s.disks):
+            number = self._nvme.numbers.get(disk.label)
+            if number is None and self._last_lhm is not None:
+                number = self._last_lhm.disk_numbers.get((spec.lhm_model, spec.lhm_index))
+            disk.drive_letter = self._letters.get(number) if number is not None else None
             temp, activity = native.get(disk.label, (None, None))
             if temp is not None:
                 disk.temp_c = temp
@@ -192,9 +202,14 @@ class WindowsBackend:
         sample.cpu_temp_c = parsed.cpu_temp_c
         sample.cpu_power_w = parsed.cpu_power_w
         sample.gpu_fan_rpm = parsed.gpu_fan_rpm
+        sample.gpu_fan_rpms = parsed.gpu_fan_rpms
+        sample.gpu_fan_pcts = parsed.gpu_fan_pcts
         sample.case_fans = [(n, parsed.motherboard_fans.get(n)) for n in CASE_FAN_NUMBERS]
+        sample.case_fan_pcts = {n: parsed.motherboard_fan_pcts[n] for n in CASE_FAN_NUMBERS
+                                if n in parsed.motherboard_fan_pcts}
         if AIO_FAN_NUMBER is not None:
             sample.aio_rpm = parsed.motherboard_fans.get(AIO_FAN_NUMBER)
+            sample.aio_pct = parsed.motherboard_fan_pcts.get(AIO_FAN_NUMBER)
         if sample.disks:
             _attach_disk_readings(sample.disks, parsed)
 

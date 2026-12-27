@@ -18,9 +18,12 @@ _kernel.DeviceIoControl.argtypes = [
     ctypes.POINTER(w.DWORD), w.LPVOID,
 ]
 _kernel.CloseHandle.argtypes = [w.HANDLE]
+_kernel.GetLogicalDrives.restype = w.DWORD
+_kernel.GetDriveTypeW.argtypes = [w.LPCWSTR]
 
 _QUERY_PROPERTY = 0x002D1400  # IOCTL_STORAGE_QUERY_PROPERTY
 _PERFORMANCE = 0x00070020     # IOCTL_DISK_PERFORMANCE
+_DEVICE_NUMBER = 0x002D1080   # IOCTL_STORAGE_GET_DEVICE_NUMBER
 # STORAGE_PROPERTY_QUERY, PropertyStandardQuery (winioctl.h)
 _DEVICE = struct.pack("<III", 0, 0, 0)
 _TEMPERATURE = struct.pack("<III", 52, 0, 0)
@@ -51,6 +54,30 @@ def _product_id(data: bytes) -> str:
     return data[offset:].split(b"\0", 1)[0].decode("ascii", "replace").strip().upper()
 
 
+def drive_letters() -> dict[int, str]:
+    """Map physical disk numbers to the first mounted fixed volume on each."""
+    mounted = _kernel.GetLogicalDrives()
+    letters = {}
+    for bit in range(26):
+        if not mounted & (1 << bit):
+            continue
+        drive = chr(65 + bit) + ":"
+        if _kernel.GetDriveTypeW(drive + "\\") != 3:  # DRIVE_FIXED
+            continue
+        handle = _kernel.CreateFileW("\\\\.\\" + drive, 0, 3, None, 3, 0, None)
+        if handle == w.HANDLE(-1).value:
+            continue
+        try:
+            data = _query(handle, _DEVICE_NUMBER)
+            if len(data) >= 12:
+                kind, number, _ = struct.unpack_from("<III", data)
+                if kind == 7 and number != 0xffffffff:  # FILE_DEVICE_DISK
+                    letters.setdefault(number, drive)
+        finally:
+            _kernel.CloseHandle(handle)
+    return letters
+
+
 def _temperature(data: bytes) -> int | None:
     # STORAGE_TEMPERATURE_DATA_DESCRIPTOR followed by 16-byte sensor records.
     if len(data) < 24:
@@ -70,6 +97,7 @@ class NvmeSensors:
         self._rescan_at = 0.0
         self._temperatures = {}
         self._counters = {}
+        self.numbers: dict[str, int] = {}
 
     def sample(self) -> dict[str, tuple[int | None, float | None]]:
         now = time.monotonic()
@@ -79,6 +107,7 @@ class NvmeSensors:
             paths = _drives() or self._paths
             self._rescan_at = now + 60
         result = {}
+        self.numbers.clear()
         matched = []
         for path in paths:
             # Zero desired access, shared read/write, OPEN_EXISTING. Verify the
@@ -91,6 +120,9 @@ class NvmeSensors:
                 if not label:
                     continue
                 matched.append(path)
+                suffix = path.removeprefix("PhysicalDrive")
+                if suffix.isdecimal():
+                    self.numbers[label] = int(suffix)
                 expires, temp = self._temperatures.get(label, (0, None))
                 if now >= expires:
                     temp = _temperature(_query(handle, _QUERY_PROPERTY, _TEMPERATURE))

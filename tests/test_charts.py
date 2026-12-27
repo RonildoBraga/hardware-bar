@@ -1,12 +1,25 @@
 import unittest
+import sys
 from unittest.mock import Mock
 
 from PyQt6.QtCore import QRect, QSize
 
 from bar.charts import ChartWindow, METRICS, WINDOW_W, WINDOW_H, chart_position
+from bar.model import Sample
 
 
 class ChartTests(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "darwin", "Apple Silicon uses unified memory")
+    def test_vram_chart_reports_percentage_and_handles_missing_capacity(self):
+        metric = METRICS["vram"]
+        read = metric.series[0][2]
+        sample = Sample(gpu_vram_used_gb=4.5, gpu_vram_total_gb=10)
+        self.assertEqual(read(sample), 45)
+        self.assertIn("45%", metric.header_fn(sample))
+        sample.gpu_vram_total_gb = 0
+        self.assertIsNone(read(sample))
+        self.assertEqual(metric.header_fn(sample), "VRAM --")
+
     def test_grid_fits_work_area_and_does_not_overlap(self):
         for area in (QRect(-1920, 40, 1920, 1040), QRect(0, 0, 5120, 1392)):
             for count in range(1, len(METRICS) + 1):

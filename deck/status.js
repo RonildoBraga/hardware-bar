@@ -2,6 +2,7 @@ const value = (n, unit, digits = 0) => Number.isFinite(n) ? n.toFixed(digits) + 
 const percent = n => value(n, '%')
 const degrees = n => value(n, '°C')
 const gb = n => value(n, ' GB', 1)
+export const driveLetter = disk => /^[A-Z]:$/i.test(disk?.drive_letter) ? disk.drive_letter.toUpperCase() : undefined
 export function rate(n) {
   const small = n > 0 && n < 1
   const speed = small ? n * 1024 : n
@@ -41,7 +42,7 @@ export function statusCard(id, s, metrics) {
   if (id === 'drives') {
     const disks = s.disks || []
     const rows = disks.slice(0, 4).map(d => [
-      d.label, percent(d.activity_pct), degrees(d.temp_c),
+      d.label, percent(d.activity_pct), degrees(d.temp_c), driveLetter(d),
     ])
     const readings = ['P2', 'T500'].map(model =>
       reading('hard-drive', model + ' NVMe', degrees(disks.find(d => d.label === model)?.temp_c)))

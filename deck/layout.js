@@ -3,8 +3,9 @@ import { join } from 'node:path'
 import { Image } from 'canvas'
 import catalog from './catalog.json' with { type: 'json' }
 import configDefaults from './defaults.json' with { type: 'json' }
-import { rate, statusCard } from './status.js'
+import { driveLetter, rate, statusCard } from './status.js'
 import { gameCard, performanceColor } from './game-cards.js'
+import { coolingCard, coolingSample } from './cooling.js'
 
 // The physical layout stays fixed unless a profile explicitly overrides it.
 function bindings(config) {
@@ -41,15 +42,20 @@ export function tilingPage(page) {
       knobCL:'tile-reset-width', knobBL:'tile-reset-height', knobCR:'tile-reset-gap', knobTR:'tile-promote',
     },
     turns: { ...page.turns, knobCL:'width', knobBL:'height', knobCR:'gap', knobTR:'focus' },
-    tiles: page.name === 'Windows'
+    tiles: ['Desktop', 'Windows'].includes(page.name)
       ? tiles.map(key => ({ action: key === 'snip' ? key : 'tile-' + key }))
       : page.tiles,
   }
 }
 const fmt = (n, unit = '%') => Number.isFinite(n) ? Math.round(n) + unit : '—'
-export const charts = new Set(['cpu', 'gpu', 'ram', 'net', 'cpu-temp', 'gpu-temp', 'disk-temps', 'temps', 'cpu-gpu', 'disk'])
+export const charts = new Set(['cpu', 'gpu', 'ram', 'net', 'cpu-temp', 'gpu-temp', 'disk-temps', 'temps', 'cpu-gpu', 'disk', 'vram'])
 export const pageTarget = action => actions[action]?.page
 export const detailTarget = action => actions[action]?.detail
+export function systemChart(page, action) {
+  if (page.name !== 'System' || page.second) return
+  const id = detailTarget(action)
+  return id === 'drives' ? 'disk' : id === 'network' ? 'net' : charts.has(id) ? id : undefined
+}
 
 // Rendering and hit testing use the same physical 4 by 3 grid.
 function grid(page) {
@@ -69,7 +75,7 @@ export function tileAt(page, key) {
   return grid(page).find(({start, span}) => key >= start && key < start + span)?.action
 }
 
-// Both chart views belong to the same round button and share the same dials.
+// The launcher uses the System page's button and dials.
 export function alternateView(page) {
   if (!page.alternateTiles) return
   return { ...page, tiles: page.alternateTiles, second: true }
@@ -119,7 +125,7 @@ export class Pages {
         throw Error('Invalid page bindings')
       grid(p)
       if (p.alternateTiles !== undefined) {
-        if (p.name !== 'Charts' || !Array.isArray(p.alternateTiles)) throw Error('Invalid chart view')
+        if (!['System','Charts'].includes(p.name) || !Array.isArray(p.alternateTiles)) throw Error('Invalid chart view')
         grid(alternateView(p))
       }
     }
@@ -132,27 +138,18 @@ export class Pages {
   setTiling(active) {
     if (active === !!this.current.tiling) return
     if (active) {
-      if (this.current.name === 'Gaming') this.jump('Gaming')
       this.beforeTiling = this.index
       this.pages = this.standard.map(tilingPage)
-      this.jump('Windows')
+      this.jump(this.pages.some(p => p.name === 'Desktop') ? 'Desktop' : 'Windows')
     } else {
+      const onControls = ['Desktop','Windows'].includes(this.current.name)
       this.pages = this.standard
-      this.select(this.current.name === 'Windows' ? this.beforeTiling : this.index)
+      this.select(onControls ? this.beforeTiling : this.index)
     }
   }
   jump(name) {
-    if (name === 'Gaming') {
-      if (this.current.tiling) return
-      if (this.current.name === 'Gaming') {
-        this.select(this.beforeGame?.index ?? 0)
-        this.alternate = this.beforeGame?.alternate
-        return
-      }
-      this.beforeGame = { index: this.index, alternate: this.alternate }
-    }
     const index = this.pages.findIndex(p => p.name === name)
-    if (index === this.index && this.current.alternateTiles) {
+    if (index === this.index && this.current.alternateTiles && !this.detail) {
       this.alternate = this.alternate ? undefined : alternateView(this.current)
       return
     }
@@ -162,21 +159,16 @@ export class Pages {
     this.alternate = undefined
     this.detail = undefined
     if (!this.pages[index] || index === this.index) return
-    this.previous = this.current.name === 'Gaming' ? this.beforeGame?.index ?? 0 : this.index
+    this.previous = this.index
     this.index = index
     if (!this.app && !this.current.app) this.manual = this.index
   }
   keyboard() {
-    const keys = this.pages.findIndex(p => p.name === 'Edit' || p.name === 'Keys')
+    const keys = this.pages.findIndex(p => ['Desktop','Edit','Keys'].includes(p.name))
     this.select(this.index === keys ? this.previous ?? 0 : keys)
   }
   move(delta) {
-    // Frame monitoring is opt-in. Fn cycles the everyday pages only.
-    let next = this.index
-    do {
-      next = (next + Math.sign(delta) + this.pages.length) % this.pages.length
-    } while (next !== this.index && this.pages[next].name === 'Gaming')
-    this.select(next)
+    this.select((this.index + Math.sign(delta) + this.pages.length) % this.pages.length)
   }
   focus(app) {
     if (app === this.app) return
@@ -189,22 +181,24 @@ export class Pages {
 }
 
 export function chartSample(s) {
-  const ram = s.ram_total_gb && s.ram_used_gb != null ? s.ram_used_gb * 100 / s.ram_total_gb : null
+  const usage = (used,total) => Number.isFinite(used) && total > 0 ? used * 100 / total : null
   const disks = s.disks || []
-  const max = field => {
-    const values = disks.map(d => d[field]).filter(Number.isFinite)
-    return values.length ? Math.max(...values) : null
-  }
+  // Keep the winning sample intact. Resolve exact ties in dashboard order.
+  const max = field => disks.reduce((best, d) =>
+    Number.isFinite(d[field]) && (!best || d[field] > best[field]) ? d : best, null)
+  const busiest = max('activity_pct')
   return {
-    cpu: s.cpu_pct, gpu: s.gpu_pct, ram,
+    ...coolingSample(s),
+    cpu: s.cpu_pct, gpu: s.gpu_pct, ram: usage(s.ram_used_gb, s.ram_total_gb),
+    vram: usage(s.gpu_vram_used_gb, s.gpu_vram_total_gb),
     net: s.net_down_mbps, upload: s.net_up_mbps,
     'cpu-temp': s.cpu_temp_c, 'gpu-temp': s.gpu_temp_c,
-    'disk-temps': max('temp_c'), disk: max('activity_pct'),
+    'disk-temps': max('temp_c')?.temp_c ?? null, disk: busiest?.activity_pct ?? null,
+    diskLetter: busiest?.activity_pct > 0 ? driveLetter(busiest) : undefined,
   }
 }
 
-export function keys(s, page = defaults.pages[0]) {
-  const metrics = chartSample(s)
+export function keys(s, page = defaults.pages[0], history = [], metrics = chartSample(s)) {
   const flag = b => b == null ? '—' : b ? 'On' : 'Off'
   const values = {
     cpu: fmt(metrics.cpu), gpu: fmt(metrics.gpu), ram: fmt(metrics.ram),
@@ -218,7 +212,8 @@ export function keys(s, page = defaults.pages[0]) {
   return page.tiles.map(t => {
     const a = actions[t.action]
     let value = values[t.action] ?? ''
-    if (a.detail) value = a.detail.startsWith('game-') ? gameCard(a.detail, s) : statusCard(a.detail, s, metrics)
+    if (a.detail?.startsWith('cool-')) value = coolingCard(a.detail, s, metrics, history)
+    else if (a.detail) value = a.detail.startsWith('game-') ? gameCard(a.detail, s) : statusCard(a.detail, s, metrics)
     if (t.span === 2 && charts.has(t.action)) {
       value = chartFields(t.action).map(key => {
         if (key === 'net' || key === 'upload') return rate(metrics[key])
@@ -237,7 +232,9 @@ function icon(name, color) {
     const img = new Image()
     if (icons.includes(name)) {
       const svg = readFileSync(join(import.meta.dirname, 'node_modules/lucide-static/icons', name + '.svg'), 'utf8')
-      img.src = Buffer.from(svg.replaceAll('currentColor', color))
+      // Rasterize once at 4x so the same artwork can be used for the PDF.
+      img.src = Buffer.from(svg.replace('width="24"', 'width="96"').replace('height="24"', 'height="96"')
+        .replaceAll('currentColor', color))
     } else if (name.startsWith('iVBOR') && name.length < 40000) {
       img.src = Buffer.from(name, 'base64')
     } else return
@@ -273,7 +270,7 @@ function drawReading(c, cx, y, name, label, value, color) {
 function drawCard(c, x, y, card, color) {
   card.readings.forEach((r, i) => {
     const left = x + i * 90
-    if (r.trace) return framePlot(c, left, y, r.trace, r.markers, r.budget, '6 SEC')
+    if (r.fpsHistory) return drawTrend(c, left, y, 'fps', color, r.fpsHistory.map(fps => ({fps})), '60 SEC')
     drawReading(c, left + 45, y, r.icon, r.label, r.value, r.color ?? color)
     drawMeter(c, left, y, r.meter, r.color)
   })
@@ -310,8 +307,10 @@ function gameDetail(c, card, color) {
     c.beginPath()
     c.roundRect(x+2, 92, 86, 86, 10)
     c.fill()
-    text(c, name, x+45, 115, 15, color, safeWidth)
-    text(c, value, x+45, 149, 19, '#f5f8ff', safeWidth)
+    const power = name === 'Power' && card.peak
+    text(c, name, x+45, power ? 108 : 115, 15, color, safeWidth)
+    text(c, value, x+45, power ? 133 : 149, 19, '#f5f8ff', safeWidth)
+    if (power) text(c, '↑ ' + card.peak, x+45, 158, 14, colors.gold, safeWidth)
     if (card.trace) {
       framePlot(c, x, 180, card.trace.slice(i*60, i*60+60), card.markers.slice(i*60, i*60+60), card.budget,
         ['24–18 s','18–12 s','12–6 s','6–0 s'][i], card.trace)
@@ -361,9 +360,10 @@ function drawLayout(c, x, y, layout, selected) {
   text(c, layout.toUpperCase(), x+45, y+66, 13, ink, safeWidth)
 }
 
-function drawDetail(c, [label, card, color, , name], id) {
+function drawDetail(c, [label, card, color, , name], id, chart, open) {
   glyph(c, name, color, 45, 45, 34)
-  text(c, label, 135, 45, 18, color, safeWidth)
+  text(c, label, 135, card.window ? 33 : 45, 18, color, safeWidth)
+  if (card.window) text(c, card.window, 135, 58, 12, '#c4d4e5', safeWidth)
   if (id === 'game-fps') {
     const ink = card.cleared ? colors.mint : colors.gold
     c.fillStyle = card.cleared ? '#123f39' : '#362c20'
@@ -372,6 +372,15 @@ function drawDetail(c, [label, card, color, , name], id) {
     c.fill()
     glyph(c, card.cleared ? 'activity' : 'rotate-ccw', ink, 225, 31, 26)
     text(c, card.cleared ? 'CLEARED' : 'RESET', 225, 62, 14, ink, safeWidth)
+  } else if (chart) {
+    const active = open.includes(chart)
+    c.fillStyle = active ? '#123f39' : '#223046'
+    c.beginPath()
+    c.roundRect(182, 2, 86, 86, 10)
+    c.fill()
+    const ink = active ? colors.mint : color
+    glyph(c, 'chart-no-axes-combined', ink, 225, 31, 26)
+    text(c, active ? 'CLOSE' : 'PC CHART', 225, 62, 13, ink, safeWidth)
   } else glyph(c, 'corner-up-left', '#c4d4e5', 225, 45, 26)
   text(c, 'Back', 315, 45, 18, '#c4d4e5', safeWidth)
   if (card.memory) {
@@ -394,7 +403,7 @@ function drawDetail(c, [label, card, color, , name], id) {
   if (card.stats) return gameDetail(c, card, color)
   const rows = card.rows.length ? card.rows : [['Sensors', '—']]
   const network = id === 'network'
-  rows.forEach(([title, value, temp], i) => {
+  rows.forEach(([title, value, temp, letter], i) => {
     const x = network ? 0 : i % 2 * 180
     const y = 90 + (network ? i : Math.floor(i/2)) * 90
     c.fillStyle = '#192431'
@@ -408,9 +417,14 @@ function drawDetail(c, [label, card, color, , name], id) {
       text(c, speed, 225, y + 45, 24, '#f5f8ff', safeWidth)
       text(c, unit || '', 315, y + 45, 18, '#c4d4e5', safeWidth)
     } else {
-      text(c, title, x + 45, y + 45, 16, color, safeWidth)
-      text(c, value, x + 135, y + (temp ? 30 : 45), 20, '#f5f8ff', safeWidth)
-      if (temp) text(c, temp, x + 135, y + 60, 18, '#c4d4e5', safeWidth)
+      const power = title === 'Power' && card.peak
+      if (letter) {
+        text(c, letter, x + 45, y + 29, 24, color, safeWidth)
+        text(c, title, x + 45, y + 60, 14, '#c4d4e5', safeWidth)
+      } else text(c, title, x + 45, y + (power ? 30 : 45), 16, color, safeWidth)
+      if (power) text(c, 'Peak', x + 45, y + 60, 15, colors.gold, safeWidth)
+      text(c, value, x + 135, y + (temp || power ? 30 : 45), 20, '#f5f8ff', safeWidth)
+      if (temp || power) text(c, temp || card.peak, x + 135, y + 60, 18, power ? colors.gold : '#c4d4e5', safeWidth)
     }
   })
 }
@@ -445,7 +459,7 @@ function drawChartReading(c, x, y, action, [label, values, color, , name]) {
 
 // Auto-scale each tile, sharing one scale for overlaid lines. Missing sensors
 // leave a break in the trace instead of dropping to zero.
-function drawTrend(c, x, y, action, color, history, compactLabel) {
+function drawTrend(c, x, y, action, color, history, compactLabel, rpm = false) {
   const fields = chartFields(action)
   const series = fields.map(key => history.map(row => row[key]))
   const values = series.flat().filter(Number.isFinite)
@@ -455,8 +469,9 @@ function drawTrend(c, x, y, action, color, history, compactLabel) {
   const min = Math.min(...values), max = Math.max(...values)
   // Keep small sensor fluctuations in proportion. Anchor transfer rates
   // at zero and keep near-idle and saturated loads at their respective ends.
-  const span = action === 'net' ? Math.max(0.01, max) : Math.max(10, max - min)
-  const low = action === 'net' ? 0 : Math.max(0, Math.min((max + min - span) / 2, Math.max(max, 100) - span))
+  const span = action === 'net' ? Math.max(0.01, max) : Math.max(rpm ? 200 : 10, max - min)
+  const middle = (max + min - span) / 2
+  const low = action === 'net' ? 0 : Math.max(0, rpm ? middle : Math.min(middle, Math.max(max, 100) - span))
   c.save()
   c.translate(x, y)
   c.lineWidth = 2
@@ -491,14 +506,16 @@ export function drawPanel(s, page = defaults.pages[0], history = [], open = [], 
   return c => {
     c.fillStyle = '#080d16'
     c.fillRect(0, 0, 360, 270)
-    const items = keys(s, page)
+    const data = chartSample(s)
+    const items = keys(s, page, history, data)
     const cells = grid(page)
     const selected = cells.findIndex(cell => cell.action === detail)
-    if (selected >= 0 && detailTarget(detail)) return drawDetail(c, items[selected], detailTarget(detail))
+    if (selected >= 0 && detailTarget(detail))
+      return drawDetail(c, items[selected], detailTarget(detail), systemChart(page, detail), open)
     cells.forEach(({action, start, span}, i) => {
       let [label, val, color, , name] = items[i]
       const x = start % 4 * 90, y = Math.floor(start / 4) * 90
-      const preview = page.name === 'Charts' && charts.has(action)
+      const preview = (page.name === 'Charts' || page.second) && charts.has(action)
       const diagram = layouts.includes(actions[action].tile) && page.tiling
       const active = diagram ? actions[action].tile === s.tile?.layout : preview && open.includes(action)
       c.fillStyle = active ? '#123f39' : val || preview ? '#192431' : '#223046'
@@ -507,13 +524,24 @@ export function drawPanel(s, page = defaults.pages[0], history = [], open = [], 
       c.fill()
       if (diagram) return drawLayout(c, x, y, actions[action].tile, active)
       if (action === 'tile-float' && s.tile?.floating) label = 'REJOIN'
+      const metric = systemChart(page,action)
+      if (metric) {
+        const values = metric === 'net' ? [rate(data.net),rate(data.upload)] : [fmt(data[metric])]
+        if (metric === 'disk') label = data.diskLetter ? 'DISK ' + data.diskLetter : 'DISK BUSY'
+        drawChartReading(c, x, y, metric, [label, values, color, , name])
+        return drawTrend(c, x+90, y, metric, color, history)
+      }
+      if (detailTarget(action)?.startsWith('cool-')) {
+        drawReading(c, x+45, y, name, label, val.value, color)
+        return drawTrend(c, x+90, y, action, color, history, val.caption, val.fan)
+      }
       if (detailTarget(action)) return drawCard(c, x, y, val, color)
       if (preview) {
         if (span === 2) drawChartReading(c, x, y, action, items[i])
         if (active) {
           c.fillStyle = colors.mint
           c.beginPath()
-          c.arc(x + 75, y + 14, 4, 0, Math.PI*2)
+          c.arc(x + 78, y + 11, 3, 0, Math.PI*2)
           c.fill()
         }
         return drawTrend(c, x + (span-1)*90, y, action, color, history, span === 1 ? label : '')
@@ -587,12 +615,53 @@ export function drawSide(left, s, page = defaults.pages[0], index = 0) {
   }
 }
 
+function drawCoolingWheel(c, s) {
+  const { mode = 'Auto', target, seconds, manual, message = 'Link offline' } = s.fan ?? {}
+  const selected = s.fanPending || mode
+  const pending = !!s.fanPending
+  const editing = s.fanEditing && selected === 'Manual'
+  const issue = !['Auto','Active','Starting'].includes(message)
+  const color = !pending && issue ? colors.rose :
+    ({Auto:colors.blue, Quiet:colors.mint, Balanced:colors.blue, Manual:colors.purple, Boost:colors.gold})[selected]
+  const level = s.lhm_cached ? null : s.case_fan_pcts?.[s.case_fans?.[0]?.[0]]
+  const rpm = s.lhm_cached ? null : s.case_fans?.[0]?.[1]
+  const speedEdit = editing && !pending && message !== 'Starting' && Number.isFinite(manual)
+  const ring = speedEdit ? manual : level
+  for (const [fraction, ink] of [[1,'#29384b'], [Math.min(1, (ring || 0)/100), color]]) {
+    if (!fraction) continue
+    c.strokeStyle = ink
+    c.beginPath()
+    c.arc(120, 120, 99, 0.75*Math.PI, (0.75+1.5*fraction)*Math.PI)
+    c.stroke()
+  }
+  const starting = message === 'Starting'
+  const title = pending ? 'SELECTING' : issue || starting ? message.toUpperCase() :
+    editing ? 'MANUAL SPEED' : 'CASE FAN'
+  const unreliable = ['Link offline','Restore error','Guard fault','Suspended','Other control'].includes(message)
+  const name = !pending && unreliable ? 'Check' : speedEdit ? fmt(manual) : selected
+  const hint = pending ? 'Applies on pause' : editing ? 'Tap for modes' : mode === 'Manual' ? 'Tap for speed' :
+    mode !== 'Auto' ? 'Tap for Auto' : unreliable ? 'Check monitor' : starting ? 'Starting…' : issue ? 'Tap to clear' : 'Turn for modes'
+  text(c, title, 120, 54, 15, color, 133)
+  text(c, name, 120, 89, 32, '#ffffff', 165)
+  text(c, pending ? (selected === 'Boost' ? 'Max for 60 sec' : 'Now: ' + mode) :
+    fmt(rpm,' rpm') + '   ' + fmt(level),120,121,16,color,161)
+  const adjusting = Number.isFinite(level) && Math.abs(level - manual) > 2
+  const speedHint = issue ? 'Guard ' + fmt(target) : adjusting ? (level > manual ? 'Slowing down' : 'Speeding up') :
+    manual === 0 ? (rpm === 0 ? 'Stopped' : 'Set 0%') : 'Turn ±5%'
+  const sub = pending ? 'Turn to browse' : starting ? 'Please wait' : mode === 'Boost' ? seconds + 's left' :
+    editing ? speedHint : mode === 'Manual' ? 'Set ' + fmt(manual) :
+    target ? 'Target ' + fmt(target) : issue ? 'Cooling' : 'Motherboard'
+  text(c, sub, 120, 148, 15, '#c4d4e5', 150)
+  text(c, hint, 120, 181, 16, color, 145)
+}
+
 export function drawWheel(s, page = defaults.pages[0], index = 0, count = 1) {
   return c => {
     c.fillStyle = '#101925'
     c.fillRect(0, 0, 240, 240)
     c.lineWidth = 11
     c.lineCap = 'round'
+    if (page.name === 'Cooling') return drawCoolingWheel(c,s)
     const game = page.name === 'Gaming' && !s.volumePeek ? s.game ?? {} : undefined
     const [name, n, color] = game
       ? ['FPS', game.fps, performanceColor(game.fps, game.target)]
@@ -621,13 +690,14 @@ export function drawWheel(s, page = defaults.pages[0], index = 0, count = 1) {
     }
     text(c, name === 'VOL' ? 'VOLUME' : name, 120, 62, 17, color, 150)
     text(c, fmt(n, pages ? '' : '%'), 120, 103, 46, '#ffffff', 166)
-    const hint = page.alternateTiles ? 'Press 2 to switch' : s.volume_muted ? 'Tap to unmute' : 'Tap to mute'
-    const title = page.alternateTiles ? 'Charts ' + (page.second ? '2/2' : '1/2') : page.name
+    const hint = page.name === 'System' ? (page.second ? '1 for System' : '1 for Charts') :
+      s.volume_muted ? 'Tap to unmute' : 'Tap to mute'
+    const title = page.second ? 'Charts' : page.name
     const mode = s.tile?.solo ? 'SOLO' : s.tile?.limited ? 'SIZE LIMIT' :
       s.tile?.floating ? 'FLOAT' : s.tile?.layout?.toUpperCase()
     const context = mode ? mode + '  ·  ' + s.tile.count + ' tiled' : hint
     text(c, s.tileError || context, 120, 140, 13, s.tileError || s.tile?.limited ? colors.gold : '#b5becb', 150)
-    text(c, page.tiling && title === 'Windows' ? 'Tiling' : title, 120, 176, 17, colors.mint, 146)
+    text(c, page.tiling && ['Desktop','Windows'].includes(title) ? 'Tiling' : title, 120, 176, 17, colors.mint, 146)
     for (let i=0; i<count; i++) {
       c.fillStyle = i === index ? colors.mint : '#41536b'
       c.beginPath()
@@ -642,10 +712,14 @@ export function buttonColor(id, page, s) {
   if (action === 'tile-toggle') return page.tiling ? '#00ff82' : '#ff99b5'
   if (action === 'tile-solo' && s.tile?.solo) return colors.gold
   const target = pageTarget(action)
+  if (target === 'Cooling' && target !== page.name && s.fan) {
+    if (!['Auto', 'Active', 'Starting'].includes(s.fan.message)) return colors.rose
+    if (s.fan.mode !== 'Auto') return colors.mint
+  }
   if (target) return target === page.name ? '#ffffff' : '#206099'
   if (action === 'mute' && s.volume_muted) return '#ff2848'
   if (action === 'night' && s.nightlight_on) return '#ff8000'
-  if (action === 'keys' && ['Keys','Edit'].includes(page.name)) return '#ffffff'
+  if (action === 'keys' && ['Keys','Edit','Desktop'].includes(page.name)) return '#ffffff'
   return colors[actions[action]?.color] ?? '#000000'
 }
 
@@ -663,10 +737,10 @@ export function drawGuide(page, sample = {}) {
       text(c, String(i+1), x, y, 16, color === '#206099' ? '#ffffff' : '#101925')
       const action = page.buttons[i]
       const label = page.tiling && action === 'tile-toggle' ? 'RESTORE'
-        : page.tiling && action === 'page-windows' ? 'TILING' : actions[action]?.label
+        : page.tiling && ['page-windows','page-desktop'].includes(action) ? 'TILING' : actions[action]?.label
       text(c, label || '—', x, y+34, 14, '#ffffff', safeWidth)
     }
-    const editor = page.buttons[3] === 'page-keys' ? 'Keys' : 'Edit'
+    const editor = pageTarget(page.buttons[3]) ?? 'Desktop'
     const hints = page.tiling ? [['A B C D','Focus'], ['Fn + A-D','Swap'], ['E','Balance'], ['Tap to','return']]
       : [['A ↑   B ↓','C ←   D →','E   Esc'], ['Fn','‹ Pages ›'], ['Keyboard',editor], ['Tap to','return']]
     hints.forEach((lines, i) => lines.forEach((line, j) => {

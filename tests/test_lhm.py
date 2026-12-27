@@ -86,6 +86,25 @@ class ParseLhmTests(unittest.TestCase):
         ])
         r = _parse_lhm(tree)
         self.assertEqual(r.gpu_fan_rpm, 1200.0)
+        self.assertEqual(r.gpu_fan_rpms, {1: 1000, 2: 1400})
+
+    def test_fan_levels_are_not_rpms_and_missing_channels_keep_their_number(self):
+        r = _parse_lhm(node(children=[
+            node("GPU Fan 2", "Fan", "0 RPM"),
+            node("GPU Fan 1", "Fan", "n/a"),
+            node("GPU Fan 2", "Control", "0.0 %"),
+            node("GPU Fan 1", "Control", "53.0 %"),
+            node("Fan #2", "Fan", "674 RPM"),
+            node("Fan #6", "Control", "80 %"),
+            node("Fan #2", "Control", "18,2 %"),
+            node("Fan #4", "Control", "101 %"),
+            node("GPU Core", "Control", "99 %"),
+        ]))
+        self.assertEqual(r.gpu_fan_rpms, {2: 0})
+        self.assertEqual(r.gpu_fan_rpm, 0)
+        self.assertEqual(r.gpu_fan_pcts, {1: 53, 2: 0})
+        self.assertEqual(r.motherboard_fans, {2: 674})
+        self.assertEqual(r.motherboard_fan_pcts, {2: 18.2, 6: 80})
 
     def test_motherboard_fan_numbers(self):
         tree = node("root", "", None, [
@@ -112,7 +131,10 @@ class ParseLhmTests(unittest.TestCase):
                 node("Total Activity", "Load", "2.0 %"),
             ]),
         ])
+        tree["Children"][0]["HardwareId"] = "/ssd/2"
+        tree["Children"][1]["HardwareId"] = "/ssd/1"
         r = _parse_lhm(tree)
+        self.assertEqual(r.disk_numbers, {(model, 0): 2, (model, 1): 1})
         self.assertEqual(r.disks[(model, 0)], (31.0, 1.0))
         self.assertEqual(r.disks[(model, 1)], (44.0, 2.0))
 

@@ -45,6 +45,7 @@ class DiskReading:
     label: str
     temp_c: float | None = None
     activity_pct: float | None = None
+    drive_letter: str | None = None
 
 
 @dataclass
@@ -61,12 +62,16 @@ class Sample:
     gpu_vram_total_gb: float | None = None
     gpu_power_w: float | None = None
     gpu_fan_rpm: float | None = None
+    gpu_fan_rpms: dict[int, float] = field(default_factory=dict)
+    gpu_fan_pcts: dict[int, float] = field(default_factory=dict)
     gpu_clock_ghz: float | None = None
     ram_used_gb: float | None = None
     ram_total_gb: float | None = None
     disks: list[DiskReading] | None = None
     aio_rpm: float | None = None
+    aio_pct: float | None = None
     case_fans: list[tuple[int, float | None]] | None = None  # [(fan_number, rpm)]
+    case_fan_pcts: dict[int, float] = field(default_factory=dict)
     net_down_mbps: float | None = None
     net_up_mbps: float | None = None
     # Per-display brightness percent, in daemon/Display-Config order.
@@ -108,9 +113,13 @@ class _LhmReadings:
     cpu_temp_c: float | None = None
     cpu_power_w: float | None = None
     gpu_fan_rpm: float | None = None  # averaged across GPU fans
+    gpu_fan_rpms: dict[int, float] = field(default_factory=dict)
+    gpu_fan_pcts: dict[int, float] = field(default_factory=dict)
     motherboard_fans: dict[int, float] = field(default_factory=dict)  # {fan_number: rpm}
+    motherboard_fan_pcts: dict[int, float] = field(default_factory=dict)
     # Disk readings keyed by (model_string, occurrence_index) — same shape DISKS uses.
     disks: dict[tuple[str, int], tuple[float | None, float | None]] = field(default_factory=dict)
+    disk_numbers: dict[tuple[str, int], int] = field(default_factory=dict)
 
 
 def _parse_lhm(tree: dict) -> _LhmReadings:
@@ -143,6 +152,11 @@ def _parse_lhm(tree: dict) -> _LhmReadings:
                     continue  # text matched, but it's not actually a device node
                 idx = model_occurrence.get(spec.lhm_model, 0)
                 r.disks[(spec.lhm_model, idx)] = (temp, activity)
+                # Match the number to this sensor's subtree, even when two
+                # identical SATA disks appear in a different order.
+                parts = (node.get("HardwareId") or "").strip().split("/")
+                if len(parts) == 3 and parts[1] in ("ssd", "hdd", "nvme") and parts[2].isdecimal():
+                    r.disk_numbers[(spec.lhm_model, idx)] = int(parts[2])
                 model_occurrence[spec.lhm_model] = idx + 1
                 break
 
@@ -171,15 +185,24 @@ def _parse_lhm(tree: dict) -> _LhmReadings:
             elif "package" in text_lower and cpu_power_fallback is None:
                 cpu_power_fallback = val
 
-        elif ntype == "fan":
+        elif ntype in ("fan", "control"):
+            # RPM and control level share a label. Key both by fan number so a
+            # missing or stopped fan never changes the identity of the other.
+            level = ntype == "control"
+            if val < 0 or (level and val > 100):
+                continue
             if text_lower.startswith("gpu fan"):
-                gpu_fan_rpms.append(val)
+                if not level:
+                    gpu_fan_rpms.append(val)
+                number = text_lower.removeprefix("gpu fan").strip().lstrip("#")
+                target = r.gpu_fan_pcts if level else r.gpu_fan_rpms
             elif text_lower.startswith("fan #"):
-                try:
-                    n = int(text.split("#", 1)[1])
-                    r.motherboard_fans[n] = val
-                except (ValueError, IndexError):
-                    pass
+                number = text_lower.removeprefix("fan #").strip()
+                target = r.motherboard_fan_pcts if level else r.motherboard_fans
+            else:
+                continue
+            if number.isdecimal():
+                target[int(number)] = val
 
     if r.cpu_temp_c is None:
         r.cpu_temp_c = cpu_core_avg

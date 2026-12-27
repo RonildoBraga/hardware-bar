@@ -6,6 +6,9 @@ Loupedeck CT. macOS starts with a floating bar and supports Loupedeck commands
 through shell scripts. Both platforms include live charts, display brightness,
 audio and blue-light controls.
 
+The current stable milestone is [`ct-stable-v3`](#restore-the-stable-ct-setup).
+The [CT quick guide](output/pdf/Loupedeck%20CT%20-%20Quick%20Guide.pdf)
+covers the four pages, charts, shortcuts and tiling controls.
 
 ## Platform support
 
@@ -31,7 +34,6 @@ white-level math (`brightness/_scale.py`) — is platform-free and runs everywhe
 ## First-time setup — Windows
 
 ```
-cd C:\Users\ronildo\Developer\hardware-bar
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 ```
@@ -172,17 +174,16 @@ for offline tests.
 
 ### CT quick reference
 
-The first four round buttons go straight to a page. The active button lights
-up white. Button 8 toggles [tiling mode](#tiling-mode) on the active monitor.
-Button 6 always switches audio output. Buttons 5 and 7 and the dials below
-show their normal assignments.
+The active page button lights up white. Button 8 toggles [tiling mode](#tiling-mode)
+on the active monitor. Buttons 5 and 7 and the dials below show their normal
+assignments. Press 6 to cycle audio outputs on any page.
 
 | Round button | Page | Round button | Shortcut |
 |---|---|---|---|
-| 1 | Status | 5 | [Gaming mode](#gaming-mode) on or off |
-| 2 | Charts (press again to switch views) | 6 | Switch audio output |
-| 3 | Windows | 7 | Task Manager |
-| 4 | Edit | 8 | Tile windows or restore their original positions |
+| 1 | System (press again for charts) | 5 | Screenshot (Win+Shift+S) |
+| 2 | [Cooling](#cooling) | 6 | Next audio output |
+| 3 | [Gaming](#gaming-mode) | 7 | Task Manager |
+| 4 | Desktop | 8 | Tile windows or restore their original positions |
 
 The Fn keys step through pages 1–4. Press the bottom-right dial to see the
 button guide and tap to dismiss it. Each side display shows the turn action
@@ -196,43 +197,100 @@ above the press label. The bridge uses IDs 0–7 for physical buttons 1–8.
 | Top right | Browser back / forward | Reopen closed tab |
 | Middle right | Previous / next track | Play / pause |
 | Bottom right | Scroll up / down | Button guide |
-| Center wheel | Volume (2 percentage points) | Tap the center to mute / unmute |
+| Center wheel on Cooling | Change mode, or adjust case fan speed in Manual | Manual toggles speed editing. Quiet, Balanced and Boost return to Auto. |
+| Center wheel elsewhere | Volume (2 percentage points) | Tap the center to mute / unmute |
 
 | Page | Top row | Middle row | Bottom row |
 |---|---|---|---|
-| Status | CPU and GPU load and temperature | RAM and VRAM usage in percent and GB | P2 and T500 NVMe temperatures, download and upload rates |
-| Charts 1/2 | CPU and GPU load | CPU and GPU temperatures | RAM, Arrange, Close All |
-| Charts 2/2 | Disk activity and temperature | Combined load and all temperatures | Network, Arrange, Close All |
-| Windows | Snap left, maximize, restore or minimize, snap right | Task View, show desktop | Files, Settings, Search, Snip |
-| Edit | Copy, paste | Select all, clipboard history, find, redo | Document start, page up, page down, document end |
-| Gaming | FPS, 1% low, frame time and 6-second graph | GPU and CPU load and temperature | VRAM usage and pressure, RAM, GPU and CPU power |
+| System | CPU and GPU load | RAM and VRAM usage | Disk activity and network traffic |
+| Charts (1 again) | CPU, GPU, RAM and network | CPU, GPU and disk temperatures, disk activity | Combined load, all temperatures, Arrange, Close All |
+| Cooling | CPU and GPU temperature | Case fan and AIO pump | GPU fan 1 and GPU fan 2 |
+| Gaming | FPS, 1% low, frame time and hitches | GPU and CPU load and power | VRAM, RAM, average FPS and history |
+| Desktop | Left, maximize, restore, right | Task View, desktop, files, search | Copy, paste, clipboard history, find |
 
-**Status** has six pairs of squares. Each square has its own icon, label
-and live reading inside the physical dividers. Tap either half of a pair for
-the same details on the CT. Tap again, press 1 or press E to return. The
-bottom-left pair shows the Crucial P2 and T500 temperatures in that order.
-Tap either NVMe square for activity and temperature on all four drives,
-including both BX500 SATA SSDs. A dash means that reading is unavailable.
+**System** pairs each reading with a graph covering up to 60 samples.
+The disk tile shows the busiest drive’s current letter and activity. Its graph
+tracks the highest activity at each sample, even when the drive changes.
+When idle or unmapped the label reads **DISK BUSY**. Network plots downloads in green and
+uploads in gold. Tap either square for details. Disk details show the Windows
+letter, model, activity and temperature for the P2, T500 and both BX500 drives.
+Windows volume assignments are refreshed every minute. Tap **PC Chart** in
+the third square of the top row to open the related graph on the computer,
+including the dedicated VRAM graph. Tap **Close** there to dismiss it.
+Tap Back, press 1 or press E to return to the six pairs.
 
-**Charts** opens on the first view. Press round button 2 again to switch
-between the two views. The wheel shows the current view. Each pair shows
-the current reading on the left and a graph of the last 60 samples on the
-right. Tap either half to toggle its floating window. A green dot marks
-open charts. Combined readings match their line colors. The previews use
-the busiest or hottest disk, while the full charts show individual drives.
-**Arrange** groups open charts on the primary monitor without overwriting
-saved positions. **Close All** closes only Hardware Bar chart windows.
-Both controls work across the two views.
+**Charts** opens when you press 1 again on the six readings. Tap any of
+ten graphs to toggle its window. A green dot marks an open window. The
+combined CT graphs use blue for CPU, purple for GPU and gold for drives.
+The disk previews use the busiest or hottest drive. Their windows show each
+drive individually. **Arrange** groups open charts on the primary monitor
+and preserves saved positions. **Close All** closes only Hardware Bar
+charts. Both commands include VRAM. Press 1 to return to System.
+
+### Cooling
+
+Press **2** for six live pairs. On the left is the current temperature or RPM.
+On the right is its trend over the last 60 samples (about a minute). The
+caption above each graph shows load for the CPU and GPU, or the reported fan
+control level as a percentage.
+Tap either half for the current, low and high readings. Tap again, press **2**
+or press **E** to return.
+
+The page uses the dashboard's existing sensors. On this build the case fan
+is channel 2 and the pump is channel 6. The two GPU fans report separately.
+**0 rpm** means the sensor reports no rotation. Missing or cached readings
+show a dash and leave gaps in the trace.
+
+**Only the case fan can be adjusted.** With the [local Windows monitor
+build](#checking-the-fan-handoff), turn the wheel on Cooling one mode at a
+time. Each change takes six wheel ticks in the same direction. Small bumps
+are ignored. Pause for a quarter second between turns. The mode applies
+0.3 seconds after the last movement (0.7 seconds for Boost). The list wraps,
+so one turn left from Auto goes straight to Manual. Tap the center in Quiet, Balanced
+or Boost to return to Auto.
+
+| Profile | What it does |
+|---|---|
+| Auto | Let the motherboard control fan speed. This is the startup and recovery setting. |
+| Quiet | Use a gentler response to moderate temperatures. |
+| Balanced | Adjust airflow for everyday use based on CPU and GPU heat. |
+| Boost | Run at full speed for 60 seconds, then return to Auto. |
+| Manual | Start at 30%. Tap the center, turn in five-point steps from 10% to 100% and tap again to browse modes. |
+
+The second tap keeps Manual running. Turn one step right to return to Auto.
+The wheel shows requested speed separately from reported RPM and percentage.
+Reductions wait five seconds, then fall gradually. Below 20% the controller
+requires ten seconds of cool readings. Heat protection can raise the speed
+above the selected value. Channel 2 may also cool the radiator, so the
+installed build keeps it spinning. Tap **AIO Pump** to check its 80–100%
+range. The pump is read-only. An out-of-range pump reading blocks case fan
+control and displays **Check pump**.
+
+The profile stays active when you leave the page. On other pages button 2
+glows green for an active profile and pink for a warning. Press **2** to read
+the wheel. **Link offline** means control is unavailable. Check the monitor
+and fresh sensor readings. **Stale sensors** means a cooling sample exceeded
+three seconds. The controller releases the fan to the motherboard, then
+clears the warning after three consecutive healthy readings. It stays in
+Auto until you choose a mode again. For **Restore error**, stop heavy workloads and
+verify motherboard control and fan speed before continuing. A cleared alert
+does not resume a profile. Check the current state in
+`%TEMP%\hardware-bar-ct-status.json` under `fan` and the monitor timings
+under `fanSensors`.
+
+Fan Control is unnecessary. Leave other fan utilities closed. The pump
+and GPU fans remain under their existing controllers. See the [safety checks,
+limits and rollback instructions](cooling/README.md).
 
 ### Gaming mode
 
-Focus a game and press **5**. The wheel compares FPS to a **60 FPS** target
+Focus a game and press **3**. The wheel compares FPS to a **60 FPS** target
 for FlightSimulator2024.exe and FlightSimulator.exe. Other apps use the
 primary display refresh rate (120 Hz here). Green means at least 95% of
 target, amber at least 75%, pink below that. The reference leaves the game
 and monitor settings unchanged. Turn for volume or tap to mute. The gauge
-returns after 2.5 seconds. Press **5** again to return, or **1–4** to leave.
-While tiling, **5** stays Solo. Exit tiling with **8** first.
+returns after 2.5 seconds. Leave with 1, 2 or 4 to end the frame
+session. Gaming works while tiling is active.
 
 **After loading**, tap FPS or 1% LOW, then **RESET** in the third square of
 the top row. CLEARED confirms a fresh frame history and power peaks. Tap
@@ -242,6 +300,9 @@ Back or press E to return. The game keeps focus. The FPS lows need 100 and
 Tap either square in any pair for details. Tap again outside RESET or press E
 to return. System sensors continue without frame data.
 
+- **Average FPS** is paired with a minute of one-second FPS readings.
+  Tap for the average, target, lowest and highest one-second rates.
+  Gaps indicate missing data.
 - **Frame time** expands to 24 seconds of history. Each bar shows the worst
   frame in 100 ms. The gold line is the budget (16.7 ms at 60 FPS). Pink
   bars mark the onset of hitches. A frame must take at least 50 ms and
@@ -252,7 +313,8 @@ to return. System sensors continue without frame data.
   memory alongside system RAM. These thresholds are usage indicators.
 - **CPU load** uses the dashboard's Windows processor utility, bounded to
   0–100% on Gaming. The original counter remains available to charts.
-  Tap for clock, temperature, watts and per-core loads (grouped above 16 cores).
+  Tap for clock, temperature, peak watts and per-core loads (grouped above 16 cores).
+  GPU details include fan speed, temperature, clock and peak watts.
 
 The bridge starts a separate worker only on this page. It reads NVIDIA
 FrameView's per-frame pipe and selects the busiest swap chain of the
@@ -276,15 +338,15 @@ The tag `ct-pre-gaming-v1` is the last build before Gaming mode.
 ### Tiling mode
 
 Focus the window you want to give the most space, then press **8**. The CT
-opens the tiling controls on page **3** and button 8 turns green. Press **8**
+opens the tiling controls on page **4** and button 8 turns green. Press **8**
 again to restore each window's original size, position and maximized state.
 **Keep** exits with the current arrangement instead. The other pages remain
-available. Return to the tiling controls with button **3**.
+available. Return to the tiling controls with button **4**.
 
 | Control | While 8 is green |
 |---|---|
 | 5 | Toggle Solo, filling the work area while keeping the taskbar visible |
-| 6 | Switch audio output, as on every page |
+| 6 | Cycle audio output devices |
 | 7 | Promote the focused window to the main position |
 | 8 | Restore original positions and exit tiling |
 | A / B / C / D | Focus up / down / left / right |
@@ -322,11 +384,11 @@ Return with `git switch main` while the bridge is stopped.
 The stock profile is versioned in `deck/defaults.json`. A local profile
 overrides it, so keep any custom profile backed up separately.
 
-**Windows** and **Edit** show wide shortcuts with an icon in the left
-square and the action and key combination in the right square. Both halves
-run the same shortcut.
+**Desktop** combines window positioning, navigation and editing in three
+rows of four single-square shortcuts. Search opens Windows Search and Find
+searches inside the active app. The bottom-right dial scrolls.
 
-Home toggles the dashboard. Keyboard jumps to Edit and back. Undo, Save and
+Home toggles the dashboard. Keyboard jumps to Desktop and back. Undo, Save and
 Enter send Ctrl+Z, Ctrl+S and Enter. A/B/C/D are up/down/left/right, and E is
 Escape. Shortcuts go to the focused app and depend on its bindings. The bridge
 skips key and scroll events while a keyboard modifier is held. USB reconnects do not replay
@@ -337,22 +399,27 @@ when the USB bridge is stopped.
 
 ### Restore the stable CT setup
 
-The annotated tag `ct-stable-v1` preserves the reboot-tested direct USB setup,
-including the six modes, button 5 for Gaming, button 8 for Tiling, the
-sign-in task installer and the [quick guide](output/pdf/Loupedeck%20CT%20-%20Quick%20Guide.pdf).
+The annotated tag `ct-stable-v3` includes the four-page CT layout, Gaming,
+Tiling, the Windows cooling controller source, and the
+[quick guide](output/pdf/Loupedeck%20CT%20-%20Quick%20Guide.pdf).
+`ct-stable-v2` is the Windows and macOS merge before the cooling controller.
+`ct-stable-v1` is the earlier Windows sign-in milestone.
 
-1. Exit Tiling so windows return to their original positions. Stop the bridge
+1. Select Auto on Cooling and confirm motherboard control. Exit Tiling
+   so windows return to their original positions. Stop the bridge
    with `.\deck\control.ps1 Stop`, then choose **Quit hardware monitor** in the
    tray menu.
-2. Run `git fetch origin tag ct-stable-v1` to retrieve the milestone.
+2. Check the local tag with `git show --no-patch ct-stable-v3`. If the tag is
+   published and missing locally, run `git fetch origin tag ct-stable-v3`.
    Save any local work and check `git status`. Move any `deck/config.local.json`
    override aside so the saved `deck/defaults.json` takes effect.
-3. With a clean working tree, run `git switch -c restore-ct-stable-v1 ct-stable-v1`
+3. With a clean working tree, run `git switch -c restore-ct-stable-v3 ct-stable-v3`
    from the project root. Use a new branch name if that branch already exists.
-4. On the original PC, keep the existing Python environment, Node dependencies
-   and FrameView DLL. On a new checkout, follow the Windows setup
-   and Gaming Mode build instructions. Machine-specific settings and the
-   compiled DLL stay outside Git. Keep the Options+ background plugin switch off.
+4. Follow the Windows setup, run `npm --prefix deck ci` and retain or rebuild
+   the FrameView DLL. The Git tag does not include local binaries, credentials
+   or machine settings. For fan control, verify that the monitor matches
+   `0.9.6+ct.cooling.4` or follow [the build instructions](cooling/README.md).
+   Verify the board and fan wiring before using software control.
 5. Run `.\scripts\install\install-ct-autostart.ps1` and sign in again, or
    run the **Hardware Bar CT** task in Task Scheduler to start immediately.
 
@@ -362,7 +429,9 @@ Hardware Bar reads the P2 and T500 directly from Windows by model ID, even
 when a drive has no letter. It checks composite temperature every five seconds
 and activity on each poll. LHM supplies fallback readings for these drives,
 the SATA temperatures and activity, and CPU package temperature and power.
-It needs admin rights (CPU MSR access) and its HTTP remote server on port 8085.
+It needs admin rights (CPU MSR access) and its HTTP server on port 8085.
+The local build accepts only `GET http://127.0.0.1:8085/data.json`. Stock
+LHM has a different web interface and lacks the CT profile controller.
 
 **One-time LHM settings** — launch `vendor\LibreHardwareMonitor\LibreHardwareMonitor.exe`
 once, then in the tray icon:
@@ -379,6 +448,34 @@ registers a Task Scheduler entry with `/RL HIGHEST` and **no triggers**, so
 LHM never starts on its own. What it buys you is the permission grant: the
 bar can fire `schtasks /Run /TN LibreHardwareMonitor` and LHM launches
 elevated silently, no UAC prompt.
+
+### Checking the fan handoff
+
+Stock LibreHardwareMonitor 0.9.6 can apply the previous software fan level
+(initially zero) when taking over from firmware. The Windows installation on
+this PC uses a local build of the 0.9.6 application and library with
+[upstream fix #2549](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2549).
+The fix sets the requested level before switching modes. The dashboard
+reads sensors over HTTP. The CT uses a separate local named pipe for mode
+selection and bounded speed steps while Manual is active.
+
+After replacing LHM, run the following offline check from the project root
+in PowerShell 7.3 or later. It loads the specified DLL into a new process
+and substitutes a simulated NCT6798D and in-memory settings. It checks
+first use, takeover with a saved level, changes, release and re-entry.
+
+```powershell
+pwsh -NoProfile -File .\tests\test-lhm-handoff.ps1
+pwsh -NoProfile -File .\tests\test-fan-policy.ps1
+pwsh -NoProfile -File .\tests\test-cooling-samples.ps1
+pwsh -NoProfile -File .\tests\test-fan-watch.ps1
+```
+
+Use `-Library <path>` to check a candidate DLL before installing it. All five
+traces must pass. The other checks exercise the policy and watchdog with
+simulated sensors, a frozen host and a disconnected host. They cannot prove
+physical wiring or cooling performance. [Build and rollback](cooling/README.md)
+cover the matching executable, library and dependencies.
 
 ## Windows startup model
 
@@ -397,9 +494,9 @@ in Options+ if you previously switched it off.
 | Component              | How it starts                                                                                   |
 |------------------------|-------------------------------------------------------------------------------------------------|
 | Dashboard and CT | Sign-in task if installed, or start manually with `.\deck\control.ps1 Start` |
-| Charts | Tap a graph on the Charts page to open or close a chart |
+| Charts | Tap PC Chart in System details or press 1 again for the chart launcher |
 | Brightness daemon | The CT sign-in launcher requests the current brightness. The client starts the daemon if needed, including on the first manual dial adjustment. |
-| LibreHardwareMonitor   | Auto — the bar's Poller calls `schtasks /Run` the first time `localhost:8085` is unreachable    |
+| LibreHardwareMonitor   | Auto — the bar's Poller calls `schtasks /Run` the first time `127.0.0.1:8085` is unreachable    |
 
 Only LHM needs a one-time admin install (see *Register the on-demand task*
 above). The brightness daemon needs nothing — the client spawns it via
@@ -642,14 +739,35 @@ Working dir: C:\Users\ronildo\Developer\hardware-bar
 ```
 
 Supported metric names: keys of `METRICS` in `bar/charts.py` (e.g. `cpu`,
-`cpu-temp`, `gpu`, `gpu-temp`, `ram`, `disk`, `disk-temps`, `net`,
+`cpu-temp`, `gpu`, `gpu-temp`, `ram`, `vram`, `disk`, `disk-temps`, `net`,
 `cpu-gpu`, `temps`). Window positions persist under `.charts/`
 (gitignored). Log at `%TEMP%\hardware-bar-charts.log`.
 
-On macOS the metric set is retuned for the unified SoC: `gpu-temp` and `disk`
-(activity) are dropped (no discrete GPU temperature, no per-drive activity), the
+On macOS the unified SoC has no separate `vram`, `gpu-temp` or `disk`
+activity charts. The
 `disk-temps`/`temps` charts track the single internal SSD, CPU charts use a
 0–100% range (no Turbo), and the RAM range follows installed memory.
+
+## Development checks
+
+Run these from the repository root with the virtual environment active.
+
+```text
+python -m unittest discover -v
+ruff check --select E9,F .
+```
+
+The Windows CI job also runs `npm --prefix deck test` and the simulated
+cooling tests. [Test the handoff](#checking-the-fan-handoff) separately
+when a matching local monitor library is available. Use Python 3.13,
+Node 24 and PowerShell 7.3 or newer for the Windows checks. Ruff is a
+development dependency installed separately from the desktop app.
+
+To regenerate the guide on Windows, install ReportLab in a Python
+environment, install the bridge dependencies with `npm --prefix deck ci`
+and run `python scripts/ct-guide/build.py`. The script uses Segoe UI and
+the bridge renderer, removes intermediate screenshots and writes the PDF
+to `output/pdf/`.
 
 ## Project layout
 
@@ -665,6 +783,9 @@ hardware-bar/  (cloned as mac-bar/ on macOS)
 ├── config.local.json                         saved bar position (gitignored)
 │
 ├── deck/                                      Windows CT bridge, layouts and input workers
+├── cooling/                                   Monitor build, case fan policy and watchdog
+├── tests/                                     Python and PowerShell tests
+├── output/pdf/                                CT quick guide
 ├── bar/                                       dashboard, floating bar and live charts
 │   ├── dashboard.py                           Windows tray dashboard
 │   ├── deck.py                                Windows CT startup and app profiles
@@ -712,6 +833,7 @@ hardware-bar/  (cloned as mac-bar/ on macOS)
 │   └── powermetrics_daemon.py                root sampler -> GPU%/power JSON (stdlib only)
 │
 ├── scripts/
+│   ├── ct-guide/                              PDF source, device drawing and sample data
 │   ├── launchers/                             Windows .bat launchers
 │   │   └── mac/                               macOS launchers: run.command + *.sh wrappers
 │   └── install/                               one-time installers

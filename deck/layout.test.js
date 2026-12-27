@@ -4,7 +4,7 @@ import {createCanvas} from 'canvas'
 import { LoupedeckCTv2 } from 'loupedeck'
 import { keys, command, defaults, Pages, dial, drawPanel, drawSide, drawWheel, charts, chartSample, pageTarget, detailTarget, tileAt } from './layout.js'
 
-test('CT firmware taps inspect CPU locally on Status and launch charts only on Charts', () => {
+test('CT firmware taps inspect CPU on System and launch the chart from its labeled button', () => {
   const ct = new LoupedeckCTv2({ autoConnect: false })
   const pages = new Pages()
   const commands = []
@@ -14,28 +14,27 @@ test('CT firmware taps inspect CPU locally on Status and launch charts only on C
   ct.onReceive(Buffer.from([9, 0x4d, 0, 0, 0, 105, 0, 45, 1]))
   assert.equal(pages.detail, 'status-cpu')
   assert.deepEqual(commands, [])
-  ct.onReceive(Buffer.from([5, 0, 0, 8, 0]))
-  assert.equal(pages.detail, undefined)
-  ct.onReceive(Buffer.from([9, 0x4d, 0, 0, 0, 105, 0, 45, 2]))
+  ct.onReceive(Buffer.from([9, 0x4d, 0, 0, 1, 29, 0, 45, 2]))
+  assert.equal(pages.detail, "status-cpu")
   ct.onReceive(Buffer.from([5, 0, 0, 15, 0]))
   assert.deepEqual(commands, [['bar.charts', 'cpu'], ['bar']])
 })
 
 test('Fn navigation wraps and a profile returns to the previous manual page', () => {
   const config = structuredClone(defaults)
-  config.pages.push({ ...config.pages[0], name: 'Editor', app: 'Code.exe' })
+  config.pages.push({ ...config.pages[3], name: 'Editor', app: 'Code.exe' })
   const pages = new Pages(config)
   pages.move(-1)
   assert.equal(pages.current.name, 'Editor')
   pages.move(1)
   pages.move(1)
-  assert.equal(pages.current.name, 'Charts')
+  assert.equal(pages.current.name, 'Cooling')
   pages.move(1)
-  assert.equal(pages.current.name, 'Windows')
+  assert.equal(pages.current.name, 'Gaming')
   pages.focus('code.exe')
   assert.equal(pages.current.name, 'Editor')
   pages.focus('')
-  assert.equal(pages.current.name, 'Windows')
+  assert.equal(pages.current.name, 'Gaming')
 })
 
 test('a new profile can be previewed, then falls back on focus loss', () => {
@@ -50,7 +49,7 @@ test('a new profile can be previewed, then falls back on focus loss', () => {
 })
 
 test('customized controls and icons map only to known actions', () => {
-  const p = structuredClone(defaults.pages[1])
+  const p = structuredClone(defaults.pages[0])
   p.tiles[0] = {action: 'mute', label: 'Quiet', icon: 'moon', color: 'mint'}
   p.turns.knobCT = 'light2'
   assert.deepEqual(keys({volume_muted: false}, p)[0], ['Quiet', 'Off', '#65dfb5', ['audio','--mute'], 'moon'])
@@ -71,11 +70,12 @@ test('idle and zero readings are distinct', () => {
 const statusSample = {
   cpu_pct: 6, cpu_temp_c: 45, gpu_pct: 65, gpu_temp_c: 70,
   ram_total_gb: 64, ram_used_gb: 32, gpu_vram_total_gb: 8, gpu_vram_used_gb: 2,
-  disks: [{label:'P2',activity_pct:99,temp_c:38},{label:'T500',activity_pct:0,temp_c:51}],
+  disks: [{label:'P2',drive_letter:'C:',activity_pct:99,temp_c:38},
+    {label:'T500',drive_letter:'G:',activity_pct:0,temp_c:51}],
   net_down_mbps: 2.5, net_up_mbps: 0.0625,
 }
 
-test('Status presents each pair as two labelled readings in physical order', () => {
+test('System retains the supporting detail readings for each sensor pair', () => {
   const pairs = keys(statusSample).map(([,card]) => card.readings)
   for (const [index, [left,right]] of pairs.entries()) {
     assert.ok(left.icon && right.icon)
@@ -90,14 +90,52 @@ test('Status presents each pair as two labelled readings in physical order', () 
   ])
 })
 
-test('Status pins both NVMe models even if SATA is hotter or a sensor is unavailable', () => {
+test('System renders live readings in the left squares and the launcher stays compact', () => {
+  const c = createCanvas(360,270).getContext('2d')
+  const labels = Array.from({length:12},()=>[])
+  const write = c.fillText.bind(c)
+  c.fillText = (text,x,y,...args) => {
+    labels[Math.floor(x/90)+Math.floor(y/90)*4].push(text)
+    write(text,x,y,...args)
+  }
+  const system = defaults.pages[0]
+  drawPanel(statusSample,system,[chartSample(statusSample)])(c)
+  assert.deepEqual(labels, [
+    ['CPU','6%'],[],['GPU','65%'],[],['RAM','50%'],[],['VRAM','25%'],[],
+    ['DISK C:','99%'],[],['NETWORK','↓ 2.5 MiB/s','↑ 64.0 KiB/s'],[],
+  ])
+  for (const cell of labels) cell.length = 0
+  drawPanel(statusSample,alternateView(system),[chartSample(statusSample)])(c)
+  assert.deepEqual(labels.flat(), [
+    'CPU LOAD','GPU LOAD','RAM','NETWORK','CPU °C','GPU °C','DISK °C','DISK BUSY',
+    'CPU+GPU','ALL °C','ARRANGE','CLOSE ALL',
+  ])
+})
+
+test('System follows the busiest physical drive and never guesses a letter', () => {
+  const disks = [{drive_letter:'D:',activity_pct:87},{drive_letter:'F:',activity_pct:87}]
+  assert.equal(chartSample({disks}).diskLetter,'D:')
+  disks[1].activity_pct = 87.1
+  assert.equal(chartSample({disks}).diskLetter,'F:')
+  disks[1].drive_letter = null
+  assert.equal(chartSample({disks}).diskLetter,undefined)
+  disks[1].activity_pct = null
+  assert.equal(chartSample({disks}).diskLetter,'D:')
+  disks[0].activity_pct = 0
+  assert.equal(chartSample({disks}).diskLetter,undefined)
+  assert.equal(chartSample({disks}).disk,0)
+  assert.equal(chartSample({}).disk,null)
+})
+
+test('System pins both NVMe models even if SATA is hotter or a sensor is unavailable', () => {
   const disks = [
-    {label:'BX500-1',temp_c:64,activity_pct:87}, {label:'T500',temp_c:46},
-    {label:'BX500-2',temp_c:28}, {label:'P2',temp_c:39},
+    {label:'BX500-1',drive_letter:'D:',temp_c:64,activity_pct:87}, {label:'T500',drive_letter:'G:',temp_c:46},
+    {label:'BX500-2',drive_letter:'F:',temp_c:28}, {label:'P2',drive_letter:'C:',temp_c:39},
   ]
   const card = keys({disks})[4][1]
   assert.deepEqual(card.readings.map(r => r.value), ['39°C','46°C'])
-  assert.deepEqual(card.rows[0], ['BX500-1','87%','64°C'])
+  assert.deepEqual(card.rows[0], ['BX500-1','87%','64°C','D:'])
+  assert.deepEqual(card.rows.map(row=>row[3]), ['D:','G:','F:','C:'])
   assert.equal(card.rows.length, 4)
   assert.equal(chartSample({disks})['disk-temps'], 64)
   disks.pop()
@@ -105,22 +143,23 @@ test('Status pins both NVMe models even if SATA is hotter or a sensor is unavail
   for (const key of [8,9]) assert.equal(tileAt(defaults.pages[0], key), 'status-drives')
 })
 
-test('Status icons, labels and readings stay clear of each physical divider', () => {
+test('System icons, labels and readings stay clear of each physical divider', () => {
   const c = createCanvas(360,270).getContext('2d')
   const page = defaults.pages[0]
   const sample = {...statusSample, cpu_pct:120, cpu_temp_c:100, net_down_mbps:1024.7, net_up_mbps:99.9}
   for (const detail of [undefined, ...page.tiles.map(t=>t.action)]) {
-    drawPanel(sample,page,[],[],detail)(c)
+    drawPanel(sample,page,[chartSample(sample),chartSample(statusSample)],[],detail)(c)
     const {data} = c.getImageData(0,0,360,270)
     const ink = new Set()
     for (let y=0; y<270; y++) for (let x=0; x<360; x++) {
       const p = 4*(y*360+x)
       if (Math.max(data[p],data[p+1],data[p+2]) < 105) continue
       if (x%90 < 7 || x%90 >= 83 || y%90 < 7 || y%90 >= 83)
-        assert.fail((detail || 'Status') + ' crosses bezel at ' + x + ',' + y)
-      ink.add([Math.floor(x/90), Math.floor(y/90), Math.floor((y%90)/30)].join(','))
+        assert.fail((detail || 'System') + ' crosses bezel at ' + x + ',' + y)
+      const column = Math.floor(x/90)
+      ink.add([column, Math.floor(y/90), column % 2 ? 'plot' : Math.floor((y%90)/30)].join(','))
     }
-    if (!detail) assert.equal(ink.size, 12 * 3)
+    if (!detail) assert.equal(ink.size, 6 * (3 + 1)) // icon, label, value and a trend per pair
   }
 })
 
@@ -151,7 +190,7 @@ test('all CT inputs, button lights and tiles resolve on every page', async () =>
   const dials = [...device.knobs, 'knobCT']
   const controls = ['prev', 'next', 'keys', 'guide']
   const assigned = a => controls.includes(a) || !!command(a) || !!pageTarget(a) || !!detailTarget(a)
-  for (const page of [...defaults.pages, alternateView(defaults.pages[1])]) {
+  for (const page of [...defaults.pages, alternateView(defaults.pages[0])]) {
     for (const id of [...device.buttons, ...dials])
       assert.ok(assigned(page.buttons[id]), page.name + ' ' + id)
     for (const id of device.buttons)
@@ -180,7 +219,7 @@ test('real packet parser routes all 27 press codes, including the arrow cluster'
   for (let i=0; i<27; i++) ct.onReceive(Buffer.from([5,0,0,i,0]))
   assert.equal(new Set(ids).size,27)
   assert.deepEqual(sent.filter(a=>a[0]==='shortcut').map(a=>a[1]),
-    ['reset','new-tab','reopen','play','task-manager','undo','enter','save','up','left','down','right','escape'])
+    ['reset','new-tab','reopen','play','snip','task-manager','undo','enter','save','up','left','down','right','escape'])
   assert.deepEqual(sent.filter(a=>a[0]==='tiling'), [['tiling','toggle']])
 })
 
@@ -189,7 +228,7 @@ test('round buttons select pages by number, repeat safely and light only the act
   const pages = new Pages()
   const controls = new Controls(() => assert.fail('Page selection dispatched a command'))
   ct.on('down', ({id}) => controls.press(pages, pages.current.buttons[id]))
-  const names = ['Status', 'Charts', 'Windows', 'Edit']
+  const names = ['System', 'Cooling', 'Gaming', 'Desktop']
   for (let from = 0; from < names.length; from++) {
     for (let dest = 0; dest < names.length; dest++) {
       pages.select(from)
@@ -219,7 +258,7 @@ test('each touch action has one home and no physical button duplicates it', () =
   for (const page of defaults.pages) {
     assert.deepEqual(page.buttons,defaults.buttons)
     assert.deepEqual(page.turns,defaults.turns)
-    assert.deepEqual([4,5,6,7].map(id => page.buttons[id]), ['page-gaming', 'output', 'task-manager', 'tile-toggle'])
+    assert.deepEqual([4,5,6,7].map(id => page.buttons[id]), ['snip', 'output', 'task-manager', 'tile-toggle'])
     for (const {action} of page.tiles) {
       assert.ok(!actions.has(action), 'Duplicate action ' + action)
       actions.add(action)
@@ -227,9 +266,9 @@ test('each touch action has one home and no physical button duplicates it', () =
   }
 })
 
-test('both halves of every Status card show live local details and return without PC input', async () => {
+test('both halves of every System card show live local details and return without PC input', async () => {
   const pages = new Pages()
-  const controls = new Controls(() => assert.fail('Status sent an external command'))
+  const controls = new Controls(() => assert.fail('System sent an external command'))
   const ct = new LoupedeckCTv2({autoConnect:false})
   ct.drawBuffer = (_, buffer) => assert.equal(buffer.length, 360 * 270 * 2)
   const tap = key => controls.touch(pages, {target:{screen:'center',key}})
@@ -246,69 +285,76 @@ test('both halves of every Status card show live local details and return withou
   assert.equal(pages.detail,undefined)
 })
 
-test('wide shortcuts cover exactly their visible cells and cannot wrap across a row', () => {
-  const [,,windows,edit] = defaults.pages
-  assert.deepEqual(Array.from({length:12},(_,i)=>tileAt(windows,i)), [
-    'snap-left','maximize','restore','snap-right','task-view','task-view','desktop','desktop',
-    'explorer','settings','search','snip',
+test('Desktop has one action per cell and rejects wrapped shortcuts', () => {
+  const desktop = defaults.pages[3]
+  assert.deepEqual(Array.from({length:12},(_,i)=>tileAt(desktop,i)), [
+    'snap-left','maximize','restore','snap-right','task-view','desktop','explorer','search',
+    'copy','paste','clipboard','find',
   ])
-  assert.deepEqual([0,1,2,3].map(i=>tileAt(edit,i)),['copy','copy','paste','paste'])
-  assert.equal(tileAt(edit,12),undefined)
+  assert.equal(tileAt(desktop,12),undefined)
   const config = structuredClone(defaults)
-  config.pages[2].tiles[3].span = 2
+  config.pages[3].tiles[3].span = 2
   assert.throws(() => new Pages(config), /Invalid page/)
-  config.pages[2].tiles.pop()
-  delete config.pages[2].tiles[3].span
+  config.pages[3].tiles.pop()
+  delete config.pages[3].tiles[3].span
   assert.throws(() => new Pages(config), /Invalid page/)
 })
 
-test('button 2 alternates five paired charts at a time and keeps both tools in place', () => {
+test('button 1 alternates System and a single launcher with all ten original charts', () => {
   const pages = new Pages(), sent = []
   const controls = new Controls(args => sent.push(args))
-  const views = [['cpu','gpu','cpu-temp','gpu-temp','ram'],['disk','disk-temps','cpu-gpu','temps','net']]
-  assert.deepEqual(new Set(views.flat()),charts)
   const ct = new LoupedeckCTv2({autoConnect:false})
   ct.on('down', ({id}) => controls.press(pages,pages.current.buttons[id]))
   ct.on('touchstart', e => controls.touch(pages,e.changedTouches[0]))
-  const pressTwo = () => ct.onReceive(Buffer.from([5,0,0,8,0]))
-  for (const [i,metrics] of views.entries()) {
-    pressTwo()
-    assert.equal(!!pages.current.second,i===1)
-    assert.equal(pages.index,1)
-    assert.equal(buttonColor(1,pages.current,{}),'#ffffff')
-    for (let key=0; key<12; key++) {
-      const x=105+90*(key%4), y=45+90*Math.floor(key/4)
-      for (const cmd of [0x4d,0x6d]) ct.onReceive(Buffer.from([9,cmd,0,0,x>>8,x&255,0,y,1]))
-    }
-    assert.deepEqual(sent.splice(0), [
-      ...metrics.flatMap(metric=>[['bar.charts',metric],['bar.charts',metric]]),
-      ['charts','arrange'],['charts','close'],
-    ])
+  const pressOne = () => ct.onReceive(Buffer.from([5,0,0,7,0]))
+  pressOne()
+  assert.ok(pages.current.second)
+  assert.equal(pages.index,0)
+  assert.equal(buttonColor(0,pages.current,{}),'#ffffff')
+  for (let key=0; key<12; key++) {
+    const x=105+90*(key%4), y=45+90*Math.floor(key/4)
+    for (const cmd of [0x4d,0x6d]) ct.onReceive(Buffer.from([9,cmd,0,0,x>>8,x&255,0,y,1]))
   }
-  pressTwo()
-  assert.equal(tileAt(pages.current,0),'cpu')
-  pressTwo()
+  const metrics = ['cpu','gpu','ram','net','cpu-temp','gpu-temp','disk-temps','disk','cpu-gpu','temps']
+  assert.deepEqual(new Set([...metrics,'vram']),charts)
+  assert.deepEqual(sent.splice(0), [
+    ...metrics.map(metric=>['bar.charts',metric]), ['charts','arrange'],['charts','close'],
+  ])
+  pressOne()
+  assert.equal(tileAt(pages.current,0),'status-cpu')
+  pressOne()
   controls.press(pages,'next')
-  assert.equal(pages.current.name,'Windows')
-  pressTwo()
-  assert.equal(tileAt(pages.current,0),'cpu')
+  assert.equal(pages.current.name,'Cooling')
+  pressOne()
+  assert.equal(tileAt(pages.current,0),'status-cpu')
   assert.deepEqual(sent,[])
+  const invalid = structuredClone(defaults)
+  invalid.pages[0].alternateTiles.pop()
+  assert.throws(()=>new Pages(invalid),/Invalid page size/)
 })
 
-test('chart labels and values cover every line including missing or idle sensors', () => {
-  const first = defaults.pages[1], second = alternateView(first)
-  const values = page => keys(statusSample,page).slice(0,5).map(row=>row[1])
-  assert.deepEqual(values(first),[['6%'],['65%'],['45°C'],['70°C'],['50%']])
-  assert.deepEqual(values(second),[['99%'],['51°C'],['6%','65%'],['45°C','70°C','51°C'],['2.5 MiB/s','64.0 KiB/s']])
-  assert.deepEqual(keys({cpu_pct:0},second)[2][1],['0%','—'])
-  const invalid = structuredClone(defaults)
-  invalid.pages[1].alternateTiles.pop()
-  assert.throws(()=>new Pages(invalid),/Invalid page size/)
+test('each System detail opens its own PC chart and button 1 returns to readings', () => {
+  const p = new Pages(), sent = []
+  const controls = new Controls(args => sent.push(args))
+  const tap = key => controls.touch(p,{target:{screen:'center',key}})
+  const metrics = ['cpu','gpu','ram','vram','disk','net']
+  metrics.forEach((metric,i) => {
+    tap(2*i)
+    assert.ok(p.detail)
+    tap(2)
+    assert.deepEqual(sent.pop(), ['bar.charts',metric])
+    assert.ok(p.detail)
+    controls.button(p,0,true)
+    assert.ok(!p.detail && !p.current.second)
+  })
+  assert.deepEqual(sent,[])
+  assert.equal(chartSample(statusSample).vram,25)
+  assert.equal(chartSample({gpu_vram_total_gb:0}).vram,null)
 })
 
 test('chart history changes only the graph square and open windows have an indicator', async () => {
   const pages = new Pages()
-  pages.jump('Charts')
+  pages.jump('System')
   const history = [chartSample({cpu_pct:10}), chartSample({}), chartSample({cpu_pct:0,disks:[{temp_c:null},{temp_c:42}]})]
   assert.equal(history[2].cpu,0)
   assert.equal(history[1]['disk-temps'],null)
@@ -319,6 +365,7 @@ test('chart history changes only the graph square and open windows have an indic
   for (const opened of [[],['cpu']]) await ct.drawScreen('center',drawPanel(statusSample,pages.current,history,opened))
   assert.equal(frames[0].length, 360 * 270 * 2)
   assert.equal(frames[0].equals(frames[1]), false)
+  pages.jump('System')
   const c = createCanvas(360,270).getContext('2d')
   drawPanel(statusSample,pages.current,history)(c)
   const left = c.getImageData(0,0,90,90).data
@@ -328,12 +375,12 @@ test('chart history changes only the graph square and open windows have an indic
   assert.notDeepEqual(c.getImageData(90,0,90,90).data,right)
 })
 
-test('both chart views, Windows, Edit and the guide respect all raised dividers', () => {
+test('System, Charts, Desktop and the guide respect all raised dividers', () => {
   const c = createCanvas(360,270).getContext('2d')
-  const [,first,win,edit] = defaults.pages
+  const [first,,,desktop] = defaults.pages
   const s = {...statusSample, net_down_mbps:1023.9,cpu_pct:121,gpu_temp_c:102}
   const history = [chartSample(s),chartSample({}),chartSample(statusSample)]
-  for (const page of [first,alternateView(first),win,edit,undefined]) {
+  for (const page of [first,alternateView(first),desktop,undefined]) {
     const draw = page ? drawPanel(s,page,history,[...charts]) : drawGuide(first)
     draw(c)
     const {data} = c.getImageData(0,0,360,270)
@@ -376,9 +423,9 @@ test('guide and keyboard navigation consume touches without leaking shortcuts', 
   assert.equal(controls.guide,false)
   controls.press(pages,'next')
   controls.press(pages,'keys')
-  assert.equal(pages.current.name,'Edit')
+  assert.equal(pages.current.name,'Desktop')
   controls.press(pages,'keys')
-  assert.equal(pages.current.name,'Charts')
+  assert.equal(pages.current.name,'Cooling')
   assert.deepEqual(sent,[])
 })
 

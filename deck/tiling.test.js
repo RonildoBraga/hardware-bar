@@ -16,55 +16,50 @@ function setup() {
   return { pages, sent, controls, press }
 }
 
-test('button 8 toggles tiling and button 5 switches between Gaming and Solo', () => {
+test('button 8 replaces Desktop temporarily, with Solo and Main during tiling', () => {
   const {pages,sent,press,controls} = setup()
-  pages.jump('Edit')
-  press(11)
+  press(9)
   assert.equal(pages.current.name,'Gaming')
-  assert.deepEqual(sent, [])
   press(14)
   press(14)
   assert.deepEqual(sent,[['tiling','toggle']])
-  assert.equal(pages.current.name,'Gaming')
   pages.setTiling(true)
-  assert.equal(pages.current.name,'Windows')
+  assert.equal(pages.current.name,'Desktop')
   assert.equal(buttonColor(7,pages.current,{}),'#00ff82')
-  assert.notEqual(buttonColor(4,pages.current,{}), '#00ff82')
+  assert.notEqual(buttonColor(4,pages.current,{}),'#00ff82')
   press(13)
   press(11)
-  press(8)
-  assert.equal(pages.current.name,'Charts')
-  assert.equal(pages.current.tiling,true)
+  for (const [i,page] of ['System','Cooling','Gaming','Desktop'].entries()) {
+    press(7+i)
+    assert.equal(pages.current.name,page)
+    assert.equal(pages.current.tiling,true)
+  }
   controls.cooldowns.clear()
   press(14)
   assert.deepEqual(sent.slice(1),['promote','solo','toggle'].map(k=>['tiling',k]))
   pages.setTiling(false)
-  assert.equal(pages.current.name,'Charts')
-  press(11)
   assert.equal(pages.current.name,'Gaming')
-  assert.deepEqual(sent.at(-1), ['tiling','toggle'])
   assert.equal(buttonColor(7,pages.current,{}),'#ff99b5')
-  assert.equal(pages.current.buttons[5],'output')
-  pages.jump('Edit')
+  press(10)
+  assert.equal(tileAt(pages.current,11),'find')
   pages.setTiling(true)
+  press(8)
   pages.setTiling(false)
-  assert.equal(pages.current.name,'Edit')
-  pages.jump('Windows')
-  assert.equal(tileAt(pages.current,11),'snip')
+  assert.equal(pages.current.name,'Cooling')
 })
 
-test('round button 6 switches audio output on every page, including while tiling', () => {
+test('buttons 5, 6 and 7 run Snip, Output and Task Manager. Output stays available while tiling', () => {
   const {pages, sent, press} = setup()
-  for (const active of [false, true, false]) {
-    pages.setTiling(active)
-    for (const code of [7, 8, 8, 9, 10]) {
-      press(code)
-      const page = pages.current
-      press(12)
-      assert.equal(pages.current, page)
-      assert.deepEqual(sent.splice(0), [['audio','--cycle']])
-    }
+  for (const code of [7, 8, 9, 10]) {
+    press(code)
+    press(11)
+    press(12)
+    press(13)
+    assert.deepEqual(sent.splice(0), [['shortcut','snip'],['audio','--cycle'],['shortcut','task-manager']])
   }
+  pages.setTiling(true)
+  press(12)
+  assert.deepEqual(sent, [['audio','--cycle']])
 })
 
 test('Fn plus arrows swap tiles once, standalone Fn switches pages on release', () => {
@@ -74,7 +69,7 @@ test('Fn plus arrows swap tiles once, standalone Fn switches pages on release', 
   press(21)
   press(21,true)
   press(20,true)
-  assert.equal(pages.current.name,'Windows')
+  assert.equal(pages.current.name,'Desktop')
   press(22)
   press(24)
   press(25)
@@ -82,7 +77,7 @@ test('Fn plus arrows swap tiles once, standalone Fn switches pages on release', 
   assert.deepEqual(sent, ['swap-up','left','down','right','balance'].map(k=>['tiling',k]))
   press(23)
   press(23,true)
-  assert.equal(pages.current.name,'Edit')
+  assert.equal(pages.current.name,'System')
 })
 
 test('tiling touchscreen, dials and focus controls are scoped to an active session', () => {

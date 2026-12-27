@@ -56,17 +56,30 @@ class PlatformTests(unittest.TestCase):
         cpu.return_value.sample.return_value = 125.0
         nvme.assert_called_once_with({"CT1000P2SSD8": "P2", "CT2000T500SSD8": "T500"})
         nvme.return_value.sample.return_value = {"P2": (41, None), "T500": (None, 0)}
+        nvme.return_value.numbers = {"P2": 0, "T500": 3}
         cached = _LhmReadings(cpu_temp_c=55, disks={
             (disk.lhm_model, disk.lhm_index): (30 + i, 10 + i)
             for i, disk in enumerate(DISKS)
         })
         live, fallback = Sample(), Sample()
+        cached.disk_numbers = {(DISKS[2].lhm_model, 0): 2, (DISKS[3].lhm_model, 1): 1}
+        cached.motherboard_fans = {2: 640, 6: 2399}
+        cached.motherboard_fan_pcts = {2: 18, 6: 80}
+        cached.gpu_fan_rpms = {1: 0, 2: 1234}
+        cached.gpu_fan_pcts = {1: 0, 2: 48}
         with (patch.object(_win.requests, "get", side_effect=[Mock(), _win.requests.Timeout()]),
               patch.object(_win, "_parse_lhm", return_value=cached),
+              patch.object(_win, "drive_letters", return_value={0:"C:",1:"D:",2:"F:",3:"G:"}) as lookup,
               patch.object(backend, "_maybe_start_lhm")):
             backend.populate(live)
             backend.populate(fallback)
+            lookup.assert_called_once()
         self.assertFalse(live.lhm_cached)
+        self.assertEqual(live.case_fans, [(2, 640)])
+        self.assertEqual(live.case_fan_pcts, {2: 18})
+        self.assertEqual((live.aio_rpm, live.aio_pct), (2399, 80))
+        self.assertEqual(live.gpu_fan_rpms, {1: 0, 2: 1234})
+        self.assertEqual(live.gpu_fan_pcts, {1: 0, 2: 48})
         self.assertTrue(fallback.lhm_cached)
         self.assertEqual(fallback.cpu_temp_c, 55)
         self.assertEqual(fallback.cpu_pct, 125)
@@ -78,6 +91,7 @@ class PlatformTests(unittest.TestCase):
             worker._poll()
         sample = charts._sample_from_json(asdict(publish.call_args.args[0]))
         self.assertEqual(sample.ct_profile, "game.exe")
+        self.assertEqual([d.drive_letter for d in sample.disks], ["C:", "G:", "F:", "D:"])
         self.assertTrue(sample.lhm_cached)
         self.assertEqual([(d.label, d.temp_c, d.activity_pct) for d in sample.disks],
                          [("P2", 41, 10), ("T500", 31, 0), ("BX500-1", 32, 12), ("BX500-2", 33, 13)])

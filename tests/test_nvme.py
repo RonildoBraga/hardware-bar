@@ -20,6 +20,16 @@ def sensors(*rows):
 
 @unittest.skipUnless(IS_WINDOWS, "Requires Windows native APIs")
 class NvmeTests(unittest.TestCase):
+    def test_letters_use_disk_numbers_and_ignore_nonfixed_or_unreadable_volumes(self):
+        with (patch.object(nvme, "_kernel") as kernel,
+              patch.object(nvme, "_query") as query):
+            kernel.GetLogicalDrives.return_value = sum(1 << i for i in range(2, 8))
+            kernel.GetDriveTypeW.side_effect = [3, 3, 2, 3, 3, 3]
+            kernel.CreateFileW.return_value = 42
+            query.side_effect = [struct.pack("<III", 7, n, 1) for n in [0, 2, 1, 0]] + [b""]
+            self.assertEqual(nvme.drive_letters(), {0:"C:", 2:"D:", 1:"F:"})
+            self.assertEqual(kernel.CloseHandle.call_count, 5)
+
     def test_only_valid_composite_temperature_is_used(self):
         self.assertEqual(nvme._temperature(sensors((1, 78), (0, 44))), 44)
         for data in (b"", sensors(), sensors((1, 55)), sensors((0, -32768)),
@@ -61,12 +71,14 @@ class NvmeTests(unittest.TestCase):
               patch.object(nvme.time, "monotonic", side_effect=[100, 101, 105, 106])):
             kernel.CreateFileW.side_effect = lambda path, *_: path.split("\\")[-1]
             self.assertEqual(reader.sample(), {"P2": (49, None), "T500": (44, None)})
+            self.assertEqual(reader.numbers, {"P2": 3, "T500": 0})
             products.update(dict(zip(names, ["MODEL1", "MODEL2"])))
             temperatures.update(MODEL1=51, MODEL2=-32768)
             self.assertEqual(reader.sample(), {"P2": (49, None), "T500": (44, None)})
             self.assertEqual(reader.sample(), {"P2": (51, None), "T500": (None, None)})
             products[names[0]] = "OTHER"
             self.assertNotIn("P2", reader.sample())
+            self.assertNotIn("P2", reader.numbers)
             self.assertEqual(kernel.CloseHandle.call_count, 8)
 
 

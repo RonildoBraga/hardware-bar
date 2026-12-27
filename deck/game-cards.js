@@ -34,7 +34,7 @@ export function gameCard(id, s) {
   if (id === 'game-frame') return {
     readings: [
       reading('clock', 'FRAME', value(frame, ' ms', 2), performanceColor(fps, target)),
-      {trace: trace.slice(-60), markers: markers.slice(-60), budget},
+      reading('activity', 'HITCHES', value(g.spikes), g.spikes > 0 ? colors.rose : colors.mint),
     ],
     trace, markers, budget,
     stats: [['Frame', value(frame, ' ms', 1)], ['Budget', value(budget, ' ms', 1)],
@@ -53,7 +53,8 @@ export function gameCard(id, s) {
     const clock = value(s[chip + '_clock_ghz'], ' GHz', 2)
     const power = watts(s[chip + '_power_w'])
     return {
-      readings: [reading(chip, name + ' LOAD', load), reading('thermometer', name + ' TEMP', degrees, warning)],
+      readings: [reading(chip, name + ' LOAD', load, warning), reading('zap', name + ' PWR', power)],
+      peak: watts(g.peaks?.[chip]),
       ...(cpu && g.cores?.length ? {
         stats: [['Load', load], ['Clock', clock], ['Temp', degrees], ['Power', power]], cores: g.cores.map(percent),
       } : {
@@ -70,6 +71,18 @@ export function gameCard(id, s) {
       readings: [{...reading('gpu', label, vram.used, vram.color), meter: vram.load},
         reading('memory-stick', 'RAM', ram.used)],
       memory: [vram, ram],
+    }
+  }
+  if (id === 'game-history') {
+    const history = g.history ?? []
+    const rates = history.filter(Number.isFinite)
+    return {
+      readings: [reading('activity', 'AVG FPS', value(g.avg), performanceColor(g.avg, target)),
+        {fpsHistory:history}],
+      rows: [['Average', value(g.avg)], ['Target', value(target)],
+        ['Lowest', rates.length ? value(Math.min(...rates)) : '—'],
+        ['Highest', rates.length ? value(Math.max(...rates)) : '—']],
+      window: '60 sec',
     }
   }
   const gpu = watts(s.gpu_power_w), cpu = watts(s.cpu_power_w)

@@ -1,11 +1,11 @@
 {
   "active": 0,
   "buttons": {
-    "0": "page-status",
-    "1": "page-charts",
-    "2": "page-windows",
-    "3": "page-edit",
-    "4": "page-gaming",
+    "0": "page-system",
+    "1": "page-cooling",
+    "2": "page-gaming",
+    "3": "page-desktop",
+    "4": "snip",
     "5": "output",
     "6": "task-manager",
     "7": "tile-toggle",
@@ -40,194 +40,41 @@
   },
   "pages": [
     {
-      "name": "Status",
+      "name": "System",
       "app": "",
       "tiles": [
-        {
-          "action": "status-cpu",
-          "span": 2
-        },
-        {
-          "action": "status-gpu",
-          "span": 2
-        },
-        {
-          "action": "status-ram",
-          "span": 2
-        },
-        {
-          "action": "status-vram",
-          "span": 2
-        },
-        {
-          "action": "status-drives",
-          "span": 2
-        },
-        {
-          "action": "status-network",
-          "span": 2
-        }
-      ]
-    },
-    {
-      "name": "Charts",
-      "app": "",
-      "tiles": [
-        {
-          "action": "cpu",
-          "span": 2,
-          "label": "CPU LOAD"
-        },
-        {
-          "action": "gpu",
-          "span": 2,
-          "label": "GPU LOAD"
-        },
-        {
-          "action": "cpu-temp",
-          "span": 2,
-          "label": "CPU TEMP"
-        },
-        {
-          "action": "gpu-temp",
-          "span": 2,
-          "label": "GPU TEMP"
-        },
-        {
-          "action": "ram",
-          "span": 2,
-          "label": "RAM",
-          "icon": "gauge",
-          "color": "blue"
-        },
-        {
-          "action": "arrange"
-        },
-        {
-          "action": "close-charts"
-        }
+        { "action": "status-cpu", "span": 2 },
+        { "action": "status-gpu", "span": 2 },
+        { "action": "status-ram", "span": 2 },
+        { "action": "status-vram", "span": 2 },
+        { "action": "status-drives", "span": 2 },
+        { "action": "status-network", "span": 2 }
       ],
       "alternateTiles": [
-        {
-          "action": "disk",
-          "span": 2,
-          "label": "DISK BUSY",
-          "icon": "hard-drive",
-          "color": "gold"
-        },
-        {
-          "action": "disk-temps",
-          "span": 2,
-          "label": "DISK TEMP",
-          "icon": "thermometer"
-        },
-        {
-          "action": "cpu-gpu",
-          "span": 2,
-          "label": "CPU+GPU"
-        },
-        {
-          "action": "temps",
-          "span": 2,
-          "label": "ALL TEMPS"
-        },
-        {
-          "action": "net",
-          "span": 2,
-          "label": "NETWORK",
-          "icon": "globe",
-          "color": "mint"
-        },
-        {
-          "action": "arrange"
-        },
-        {
-          "action": "close-charts"
-        }
+        { "action": "cpu", "label": "CPU LOAD" },
+        { "action": "gpu", "label": "GPU LOAD" },
+        { "action": "ram", "label": "RAM" },
+        { "action": "net", "label": "NETWORK" },
+        { "action": "cpu-temp", "label": "CPU °C" },
+        { "action": "gpu-temp", "label": "GPU °C" },
+        { "action": "disk-temps", "label": "DISK °C" },
+        { "action": "disk", "label": "DISK BUSY" },
+        { "action": "cpu-gpu", "label": "CPU+GPU" },
+        { "action": "temps", "label": "ALL °C" },
+        { "action": "arrange" },
+        { "action": "close-charts" }
       ]
     },
     {
-      "name": "Windows",
+      "name": "Cooling",
       "app": "",
       "tiles": [
-        {
-          "action": "snap-left"
-        },
-        {
-          "action": "maximize"
-        },
-        {
-          "action": "restore"
-        },
-        {
-          "action": "snap-right"
-        },
-        {
-          "action": "task-view",
-          "span": 2,
-          "label": "Task view"
-        },
-        {
-          "action": "desktop",
-          "span": 2,
-          "label": "Show desktop"
-        },
-        {
-          "action": "explorer",
-          "label": "FILES"
-        },
-        {
-          "action": "settings"
-        },
-        {
-          "action": "search",
-          "label": "SEARCH"
-        },
-        {
-          "action": "snip"
-        }
-      ]
-    },
-    {
-      "name": "Edit",
-      "app": "",
-      "tiles": [
-        {
-          "action": "copy",
-          "span": 2,
-          "label": "Copy"
-        },
-        {
-          "action": "paste",
-          "span": 2,
-          "label": "Paste"
-        },
-        {
-          "action": "select",
-          "label": "SELECT ALL"
-        },
-        {
-          "action": "clipboard",
-          "label": "CLIPBOARD"
-        },
-        {
-          "action": "find"
-        },
-        {
-          "action": "redo"
-        },
-        {
-          "action": "top"
-        },
-        {
-          "action": "page-up"
-        },
-        {
-          "action": "page-down"
-        },
-        {
-          "action": "bottom"
-        }
+        { "action": "cool-cpu", "span": 2 },
+        { "action": "cool-gpu", "span": 2 },
+        { "action": "cool-case", "span": 2 },
+        { "action": "cool-pump", "span": 2 },
+        { "action": "cool-gpu1", "span": 2 },
+        { "action": "cool-gpu2", "span": 2 }
       ]
     },
     {
@@ -239,7 +86,25 @@
         { "action": "game-gpu", "span": 2 },
         { "action": "game-cpu", "span": 2 },
         { "action": "game-memory", "span": 2 },
-        { "action": "game-power", "span": 2 }
+        { "action": "game-history", "span": 2 }
+      ]
+    },
+    {
+      "name": "Desktop",
+      "app": "",
+      "tiles": [
+        { "action": "snap-left" },
+        { "action": "maximize" },
+        { "action": "restore" },
+        { "action": "snap-right" },
+        { "action": "task-view", "label": "TASK VIEW" },
+        { "action": "desktop" },
+        { "action": "explorer", "label": "FILES" },
+        { "action": "search", "label": "SEARCH" },
+        { "action": "copy" },
+        { "action": "paste" },
+        { "action": "clipboard", "label": "CLIPBOARD" },
+        { "action": "find" }
       ]
     }
   ]

@@ -11,13 +11,17 @@
 # ONDEMAND-only behaviour. Invoked by register-lhm-task.bat which handles
 # elevation.
 
+[CmdletBinding(SupportsShouldProcess)]
+param()
+
 $ErrorActionPreference = "Stop"
 
-$exe  = "C:\Users\ronildo\Developer\hardware-bar\vendor\LibreHardwareMonitor\LibreHardwareMonitor.exe"
-$user = "$env:USERDOMAIN\$env:USERNAME"
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$exe = Join-Path $root 'vendor\LibreHardwareMonitor\LibreHardwareMonitor.exe'
+$user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $name = "LibreHardwareMonitor"
 
-if (-not (Test-Path $exe)) {
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
     Write-Host "ERROR: LibreHardwareMonitor.exe not found at:" -ForegroundColor Red
     Write-Host "  $exe"
     exit 1
@@ -27,13 +31,22 @@ Write-Host "User: $user"
 Write-Host "Exe:  $exe"
 Write-Host ""
 
-# Remove any existing task with this name (ignore error if it doesn't exist).
-# Wrap in try/catch because $ErrorActionPreference=Stop promotes schtasks'
-# stderr to a terminating NativeCommandError when the task is absent.
-try {
-    & schtasks.exe /Delete /TN $name /F 2>&1 | Out-Null
-} catch {
-    # task didn't exist - fine, we were going to delete it anyway
+# Let /Create /F update a matching registration in place. Never delete
+# a working task before the replacement definition has been validated.
+$scheduler = New-Object -ComObject Schedule.Service
+$scheduler.Connect()
+$existing = $scheduler.GetFolder('\').GetTasks(1) | Where-Object { $_.Name -eq $name }
+if ($existing) {
+    $definition = $existing.Definition
+    $action = $definition.Actions.Item(1)
+    $owner = $definition.Principal.UserId
+    if ($owner -and $owner -notlike 'S-1-*') {
+        $owner = [Security.Principal.NTAccount]::new($owner).Translate([Security.Principal.SecurityIdentifier]).Value
+    }
+    if ($owner -ne $user -or $definition.Actions.Count -ne 1 -or $definition.Triggers.Count -ne 0 -or
+        $action.Path -ne $exe -or $action.Arguments) {
+        throw "An unrelated task named $name already exists. Its registration was left unchanged."
+    }
 }
 
 # Build a Task Scheduler XML definition with NO <Triggers> element, so the
@@ -66,20 +79,22 @@ $xml = @"
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>$exe</Command>
+      <Command>$([Security.SecurityElement]::Escape($exe))</Command>
     </Exec>
   </Actions>
 </Task>
 "@
 
 # schtasks requires UTF-16 (the XML declaration says so).
+[void][xml]$xml
+if (-not $PSCmdlet.ShouldProcess($name, "Register on-demand task for $exe")) { return }
 $tmp = [System.IO.Path]::GetTempFileName()
 try {
     [System.IO.File]::WriteAllText($tmp, $xml, [System.Text.Encoding]::Unicode)
     & schtasks.exe /Create /TN $name /XML $tmp /F
     $schtasksExit = $LASTEXITCODE
 } finally {
-    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host ""

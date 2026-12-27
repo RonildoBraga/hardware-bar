@@ -296,7 +296,7 @@
       "name": "Screen snip",
       "label": "SNIP",
       "icon": "scan",
-      "color": "rose",
+      "color": "gold",
       "keys": "WIN+SHIFT+S"
     },
     "desktop": {
@@ -337,7 +337,7 @@
     "find": {
       "name": "Find",
       "label": "FIND",
-      "icon": "search",
+      "icon": "text-search",
       "color": "gold",
       "keys": "CTRL+F"
     },
@@ -430,6 +430,7 @@
       "icon": "x",
       "color": "rose"
     },
+    "page-system": { "name": "System", "label": "SYSTEM", "icon": "activity", "color": "blue", "page": "System" },
     "page-status": {
       "name": "Status",
       "label": "STATUS",
@@ -456,7 +457,21 @@
     "game-gpu": { "name": "Gaming GPU", "label": "GPU", "icon": "gpu", "color": "purple", "detail": "game-gpu" },
     "game-cpu": { "name": "Gaming CPU", "label": "CPU", "icon": "cpu", "color": "blue", "detail": "game-cpu" },
     "game-memory": { "name": "Game memory", "label": "MEMORY", "icon": "memory-stick", "color": "blue", "detail": "game-memory" },
+    "game-history": { "name": "FPS history", "label": "HISTORY", "icon": "activity", "color": "mint", "detail": "game-history" },
     "game-power": { "name": "Gaming power", "label": "POWER", "icon": "zap", "color": "gold", "detail": "game-power" },
+    "page-cooling": {
+      "name": "Cooling",
+      "label": "COOLING",
+      "icon": "fan",
+      "color": "mint",
+      "page": "Cooling"
+    },
+    "cool-cpu": { "name": "CPU temperature", "label": "CPU TEMP", "icon": "cpu", "color": "blue", "detail": "cool-cpu" },
+    "cool-gpu": { "name": "GPU temperature", "label": "GPU TEMP", "icon": "gpu", "color": "purple", "detail": "cool-gpu" },
+    "cool-case": { "name": "Case fan", "label": "CASE FAN", "icon": "fan", "color": "mint", "detail": "cool-case" },
+    "cool-pump": { "name": "AIO pump", "label": "AIO PUMP", "icon": "droplets", "color": "blue", "detail": "cool-pump" },
+    "cool-gpu1": { "name": "GPU fan 1", "label": "GPU FAN 1", "icon": "fan", "color": "purple", "detail": "cool-gpu1" },
+    "cool-gpu2": { "name": "GPU fan 2", "label": "GPU FAN 2", "icon": "fan", "color": "purple", "detail": "cool-gpu2" },
     "page-edit": {
       "name": "Edit",
       "label": "EDIT",
@@ -568,6 +583,7 @@
     "corner-up-left",
     "cpu",
     "database",
+    "droplets",
     "fan",
     "file-plus-2",
     "flame",
@@ -604,6 +620,7 @@
     "save",
     "scan",
     "search",
+    "text-search",
     "settings",
     "skip-back",
     "skip-forward",

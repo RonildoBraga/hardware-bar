@@ -40,6 +40,17 @@ class FrameTests(unittest.TestCase):
         self.assertEqual(data["trace"][-1], 50)
         self.assertEqual(data["spikes"], 1)
 
+    def test_fps_chart_uses_one_second_bins_and_leaves_gaps(self):
+        self.send(100, 10)
+        self.send(3000, 25, 20)
+        data = self.frames.snapshot(3.3)
+        self.assertEqual(len(data["history"]), 60)
+        self.assertEqual(data["history"][-4:], [100, None, None, 50])
+        self.assertEqual(data["history"], self.frames.snapshot(3.4)["history"])
+        self.frames.reset(3.5)
+        self.send(4000, 10)
+        self.assertEqual(self.frames.snapshot(4.2)["history"], [None]*59 + [100])
+
     def test_stale_or_changed_foreground_clears_data(self):
         self.send(0, 100)
         self.assertTrue(self.frames.snapshot(1))

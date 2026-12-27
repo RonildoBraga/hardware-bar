@@ -96,16 +96,27 @@ class Frames:
                 n = math.ceil(len(times) / divisor)
                 return round(1000 * n / sum(slowest[:n]))
 
+        # Compute FPS from the selected swap chain only. Bucket by the frame
+        # timestamp, so repeated worker polls never duplicate a measurement.
+        counts = [0] * 60
+        elapsed = [0.0] * 60
         # Peak in each 100 ms bin preserves short hitches on the tiny display.
         trace = [None] * 240
         markers = [False] * 240
         for entry in reversed(best):
-            i = 239 - int((end - entry.stamp) * 10)
-            if i < 0:
+            age = end - entry.stamp
+            second = 59 - int(age)
+            if second < 0:
                 break
+            counts[second] += 1
+            elapsed[second] += entry.ms
+            i = 239 - int(age * 10)
+            if i < 0:
+                continue
             trace[i] = max(trace[i] or 0, round(entry.ms, 2))
             markers[i] |= entry.hitch
-        return dict(fps=round(1000 / frame), frame=round(frame, 2),
+        history = [round(1000 * n / ms) if n else None for n, ms in zip(counts, elapsed)]
+        return dict(fps=round(1000 / frame), frame=round(frame, 2), history=history,
                     avg=round(1000 * len(times) / sum(times)), low=low(100),
                     pointLow=low(1000), worst=round(slowest[0], 1),
                     spikes=sum(entry.hitch for entry in best), trace=trace, markers=markers)

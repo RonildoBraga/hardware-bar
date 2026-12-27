@@ -10,6 +10,7 @@ Metrics:
     gpu-temp     GPU core temp °C
     cpu-gpu      CPU utility + GPU load overlay
     ram          RAM used GB
+    vram         Dedicated GPU memory used %
     disk         Per-disk activity % (4 lines)
     disk-temps   Per-disk temperature (4 lines)
     net          Network down/up MiB/s (2 lines)
@@ -109,12 +110,17 @@ def _h_cpu_gpu(s: Sample) -> str:
             + _colored("GPU " + _fmt(s.gpu_pct, "%"), "#57d787"))
 
 
-def _h_ram(s: Sample) -> str:
-    if s.ram_used_gb is None or s.ram_total_gb is None:
-        return "RAM --"
-    pct = 100 * s.ram_used_gb / s.ram_total_gb if s.ram_total_gb else 0
-    text = f"{s.ram_used_gb:.1f}/{s.ram_total_gb:.0f}G ({pct:.0f}%)"
-    return "RAM " + _colored(text, "#c780ff")
+def _memory_header(name: str, used: float | None, total: float | None) -> str:
+    if used is None or not total:
+        return name + " --"
+    text = f"{used:.1f}/{total:.0f}G ({100 * used / total:.0f}%)"
+    return name + " " + _colored(text, "#c780ff")
+
+
+def _vram_percent(s: Sample) -> float | None:
+    if s.gpu_vram_used_gb is not None and s.gpu_vram_total_gb:
+        return 100 * s.gpu_vram_used_gb / s.gpu_vram_total_gb
+    return None
 
 
 _DISK_COLORS = ["#4ea1ff", "#57d787", "#ff9f43", "#c780ff"]
@@ -209,7 +215,14 @@ METRICS: dict[str, MetricSpec] = {
         y_label="GB",
         y_range=(0, 64),
         series=[("RAM", "#c780ff", lambda s: s.ram_used_gb)],
-        header_fn=_h_ram,
+        header_fn=lambda s: _memory_header("RAM", s.ram_used_gb, s.ram_total_gb),
+    ),
+    "vram": MetricSpec(
+        title="VRAM used",
+        y_label="%",
+        y_range=(0, 100),
+        series=[("VRAM", "#c780ff", _vram_percent)],
+        header_fn=lambda s: _memory_header("VRAM", s.gpu_vram_used_gb, s.gpu_vram_total_gb),
     ),
     "disk": MetricSpec(
         title="Disk activity",
@@ -285,6 +298,7 @@ def _adapt_metrics_for_macos() -> None:
     except Exception:
         pass
     METRICS.pop("gpu-temp", None)   # no separate GPU temp on a unified die
+    METRICS.pop("vram", None)       # Apple Silicon uses unified memory
     METRICS.pop("disk", None)       # disk activity % isn't exposed on macOS
     METRICS["disk-temps"] = MetricSpec(
         title="SSD temperature", y_label="°C", y_range=(20, 80),

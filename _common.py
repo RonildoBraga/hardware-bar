@@ -82,9 +82,11 @@ def read_published_sample() -> dict[str, Any] | None:
     """Return the most recent published sample dict if fresh, else None."""
     try:
         st = SAMPLE_FILE.stat()
-        if time.time() - st.st_mtime > SAMPLE_STALE_S:
+        # Allow one Windows clock tick of skew between file and system time.
+        if not -0.016 <= time.time() - st.st_mtime <= SAMPLE_STALE_S:
             return None
-        return json.loads(SAMPLE_FILE.read_text(encoding="utf-8"))
+        sample = json.loads(SAMPLE_FILE.read_text(encoding="utf-8"))
+        return sample if isinstance(sample, dict) else None
     except (OSError, ValueError):
         return None
 

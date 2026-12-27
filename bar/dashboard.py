@@ -75,6 +75,7 @@ class History(QWidget):
         for index, color in enumerate(lines):
             p.setPen(QPen(QColor(color), 2))
             prev = None
+            last = 0.0
             for stamp, pair in self.points:
                 n = pair[index]
                 if n is None:

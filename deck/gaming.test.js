@@ -17,19 +17,15 @@ const sample = {
     trace:Array.from({length:240},(_,i)=>i%40===0?26:8), cores:Array(12).fill(80)},
 }
 
-test('Gaming toggles back to the same Charts view, stays out of Fn and preserves tiling Solo', () => {
+test('Gaming is page 3 and can be selected with Fn or its round button even during tiling', () => {
   const pages = new Pages()
-  const controls = new Controls(() => assert.fail('sent an external shortcut'))
-  const press5 = () => controls.button(pages, 4, true)
+  const controls = new Controls(() => assert.fail('Unexpected desktop command'))
   pages.move(-1)
-  assert.equal(pages.current.name, 'Edit')
-  pages.move(1)
-  assert.equal(pages.current.name, 'Status')
-  pages.jump('Charts')
-  pages.jump('Charts')
-  press5()
+  assert.equal(pages.current.name, 'Desktop')
+  pages.move(-1)
   assert.equal(pages.current.name, 'Gaming')
-  assert.equal(buttonColor(4, pages.current, {}), '#ffffff')
+  controls.button(pages, 2, true)
+  assert.equal(buttonColor(2,pages.current,{}),'#ffffff')
   for (let key=0; key<12; key++) {
     const touch = {target:{screen:'center', key}}
     controls.touch(pages, touch)
@@ -37,17 +33,27 @@ test('Gaming toggles back to the same Charts view, stays out of Fn and preserves
     controls.touch(pages, touch)
     assert.equal(pages.detail, undefined)
   }
-  press5()
-  assert.ok(pages.current.second)
-  press5()
   pages.setTiling(true)
-  pages.jump('Gaming')
+  controls.button(pages, 2, true)
+  assert.equal(pages.current.name, 'Gaming')
   assert.equal(pages.current.buttons[4], 'tile-solo')
   pages.setTiling(false)
-  assert.equal(pages.current.name, 'Charts')
+  assert.equal(pages.current.name, 'Gaming')
 })
 
-test('the wheel still controls volume and mute, and Settings is reachable from Windows', async () => {
+test('Gaming exposes hitches, power, average and the FPS sparkline', () => {
+  const history = [null, 110, 121]
+  const s = {...sample, game:{...sample.game,history,avg:115}}
+  assert.equal(gameCard('game-frame',s).readings[1].value,'2')
+  assert.equal(gameCard('game-gpu',s).readings[1].value,'322 W')
+  assert.equal(gameCard('game-cpu',s).readings[1].value,'131 W')
+  const avg = gameCard('game-history',s)
+  assert.equal(avg.readings[0].value,'115')
+  assert.deepEqual(avg.readings[1].fpsHistory,history)
+  assert.deepEqual(avg.rows.slice(2),[['Lowest','110'],['Highest','121']])
+})
+
+test('the Gaming wheel controls volume and mute, and Desktop opens the clipboard', async () => {
   const pages = new Pages(), sent = []
   const controls = new Controls(args => sent.push(args))
   pages.jump('Gaming')
@@ -55,9 +61,9 @@ test('the wheel still controls volume and mute, and Settings is reachable from W
   assert.ok(controls.volumeUntil > Date.now())
   await sleep(60)
   controls.touch(pages,{target:{screen:'knob'},x:120,y:120})
-  controls.button(pages, 2, true)
-  controls.touch(pages,{target:{screen:'center',key:9}})
-  assert.deepEqual(sent,[['audio','--vol','4'],['audio','--mute'],['shortcut','settings']])
+  controls.button(pages, 3, true)
+  controls.touch(pages,{target:{screen:'center',key:10}})
+  assert.deepEqual(sent,[['audio','--vol','4'],['audio','--mute'],['shortcut','clipboard']])
 })
 
 test('unavailable frames never turn into zeroes or stale FPS, power peaks reset', () => {
@@ -96,9 +102,9 @@ test('FPS reset is confined to its labeled square, and other taps still return',
   assert.deepEqual(sent, [['game-reset']])
   tap(3)
   assert.equal(pages.detail, undefined)
-  pages.jump('Status')
+  pages.jump('System')
   tap(0)
-  tap(2)
+  tap(3)
   assert.deepEqual(sent, [['game-reset']])
 })
 

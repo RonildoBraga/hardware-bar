@@ -12,10 +12,12 @@ import { keys, Pages, reading, drawPanel, drawSide, drawWheel, drawGuide, button
 import { manageCharts, openCharts } from './charts.js'
 import { Tiler } from './tiling.js'
 import { Gaming } from './gaming.js'
+import { FanLink } from './fan-link.js'
+import { readSample, writeStatus } from './bridge-files.js'
 
 const root = resolve(import.meta.dirname, '..')
 const python = join(root, '.venv', 'Scripts', 'python.exe')
-const sample = join(tmpdir(), 'hardware-bar-sample.json')
+const sampleFile = join(tmpdir(), 'hardware-bar-sample.json')
 const stopFile = join(tmpdir(), 'hardware-bar-ct.stop')
 const started = Date.now()
 if (process.argv.includes('--stop')) {
@@ -39,13 +41,6 @@ if (process.argv.includes('--log')) {
   process.on('uncaughtExceptionMonitor', e => console.error(e))
 }
 
-function readSample() {
-  try {
-    if (Date.now() - statSync(sample).mtimeMs < 3500) return JSON.parse(readFileSync(sample, 'utf8'))
-  } catch { /* The dashboard can start independently. */ }
-  return {}
-}
-
 // Keep a single worker for low-latency Windows shortcuts and volume changes.
 // A lost connection never replays a queued keypress.
 let worker
@@ -67,6 +62,8 @@ function sendInput(args) {
 const busy = new Set()
 function run(args) {
   if (!args) return
+  if (args[0] === 'fan-profile') return fan.select(args[1])
+  if (args[0] === 'fan-step') return fan.adjust(args[1])
   if (args[0] === 'game-reset') return gaming.reset()
   if (args[0] === 'tiling') return tiler.send(args[1], args[2])
   if (args[0] === 'charts') return manageCharts(args[1])
@@ -114,11 +111,12 @@ function reload() {
   }
 }
 function status(state) {
-  try {
-    writeFileSync(statusFile, JSON.stringify({ state: configError || state, page: pages.current.name, tile, time: Date.now() }))
-  } catch { /* The dashboard may be reading the status file. */ }
+  return writeStatus(statusFile, { state: configError || state, page: pages.current.name,
+    view: pages.current.second ? 'Charts' : pages.detail, tile, fan: fan.state, fanSensors: fan.timing,
+    fanPending: controls.cooling.choice?.mode, fanEditing: controls.cooling.editing, time: Date.now() })
 }
 const controls = new Controls(run)
+const fan = new FanLink()
 const gaming = new Gaming(python, root)
 let tile, tileError, clearError
 const tiler = new Tiler(python, root, (next, error) => {
@@ -168,7 +166,7 @@ async function session(device) {
     const sampleDue = Date.now() >= refresh
     if (sampleDue) {
       if (Date.now() - refresh > 3500) history.length = 0
-      sample = readSample()
+      sample = readSample(sampleFile)
       history.push(chartSample(sample))
       if (history.length > 60) history.shift()
       refresh = Date.now() + 1000
@@ -176,16 +174,27 @@ async function session(device) {
     pages.focus(sample.ct_profile || '')
     sample = { ...sample, tile, tileError }
     const { current: page, index } = pages
-    gaming.setActive(page.name === 'Gaming' && !page.tiling)
+    // A frozen USB session, dashboard or stale sensor cache cannot keep a
+    // fan override alive. On reconnect the only automatic command is a poll.
+    fan.tick(!sample.lhm_cached && Number.isFinite(sample.cpu_temp_c) &&
+      Number.isFinite(sample.gpu_temp_c) && Number.isFinite(sample.case_fans?.[0]?.[1]))
+    controls.cooling.update(page, fan.state)
+    sample.fan = fan.state
+    sample.fanPending = controls.cooling.choice?.mode
+    sample.fanEditing = controls.cooling.editing
+    gaming.setActive(page.name === 'Gaming')
     sample.game = gaming.snapshot(sample, sampleDue)
     sample.volumePeek = !!sample.game && Date.now() < controls.volumeUntil
     // The side displays are shared. Only repaint them if a dial actually changes.
     if (previous !== page) last.center = last.knob = undefined
-    const preview = page.name === 'Charts'
-    if (preview && (previous !== page || sampleDue)) open = openCharts()
+    const preview = page.name === 'Charts' || page.name === 'System'
+    if (preview && (page.second || pages.detail || page.name === 'Charts') &&
+        (previous !== page || sampleDue || !last.detail && pages.detail)) open = openCharts()
+    last.detail = pages.detail
     const regions = [
-      controls.guide ? ['center', ['guide', sample.nightlight_on, sample.volume_muted, tile?.solo], drawGuide(page, sample)]
-        : ['center', preview ? ['charts', refresh, open] : [pages.detail, keys(sample, page).map(([label, value]) => {
+      controls.guide ? ['center', ['guide', sample.nightlight_on, sample.volume_muted, tile?.solo,
+        sample.fan.mode, sample.fan.message], drawGuide(page, sample)]
+        : ['center', preview || page.name === 'Cooling' ? [page.name, refresh, open, pages.detail] : [pages.detail, keys(sample, page).map(([label, value]) => {
           // Core loads and longer frame history only change the detail view.
           return [label, !pages.detail && value?.readings ? value.readings : value]
         }), tile?.layout, tile?.floating],
@@ -199,7 +208,9 @@ async function session(device) {
         }),
         drawSide(side === 'L', sample, page, index),
       ]),
-      ['knob', [reading(page.turns.knobCT, sample, index), tile?.layout, tile?.count, tile?.solo,
+      ['knob', [page.name === 'Cooling' ? [sample.fan, sample.fanPending, sample.fanEditing, sample.case_fans,
+        sample.case_fan_pcts, sample.lhm_cached] : reading(page.turns.knobCT, sample, index),
+        tile?.layout, tile?.count, tile?.solo,
         tile?.limited, tile?.floating, tileError, sample.volumePeek, sample.game?.state, sample.game?.app,
         sample.game?.target, sample.game?.fps, sample.game?.low, sample.game?.cleared], drawWheel(sample, page, index, pages.pages.length)],
     ]
@@ -226,33 +237,35 @@ async function session(device) {
       if (!previous) console.log('Buttons illuminated:', lights.size)
     }
     if (!previous) console.log('Ready for input')
-    if (previous !== page || Date.now() + 240 >= refresh) status('Connected')
+    const publish = previous !== page || Date.now() + 240 >= refresh
     previous = page
-    await sleep(80)
+    await Promise.all([sleep(80), publish && status('Connected')])
   }
 }
 
 while (!stopRequested()) {
-  let device
+  let device, errorState
   try {
-    status('Connecting')
+    await status('Connecting')
     device = await connect()
     await session(device)
   } catch (error) {
     console.error(error.message || error)
-    status(/denied/i.test(error.message) ? 'Port busy' : 'Reconnecting')
+    errorState = /denied/i.test(error.message) ? 'Port busy' : 'Reconnecting'
   } finally {
+    fan.close()
     controls.disconnect()
     gaming.setActive(false)
-    if (pages.current.name === 'Gaming') pages.jump('Gaming')
+    if (pages.current.name === 'Gaming') pages.select(0)
     await tiler.disconnect()
     worker?.stdin.end()
     worker = undefined
     await release(device)
   }
+  if (errorState) await status(errorState)
   if (!stopRequested()) await sleep(1800)
 }
-status('Stopped')
+await status('Stopped')
 instance.close()
 console.log('USB released')
 
