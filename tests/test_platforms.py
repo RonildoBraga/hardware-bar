@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from _common import IS_MACOS, IS_WINDOWS
-from bar import charts, main, sensors
+from bar import __main__, charts, main, sensors
 from bar.model import DISKS, Sample, _LhmReadings
 
 
