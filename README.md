@@ -1,9 +1,9 @@
 # hardware-bar
 
 Hardware Bar displays live hardware readings on Windows and Apple Silicon Macs.
-Windows starts with a tray dashboard and supports direct USB control of the
-Loupedeck CT. macOS starts with a floating bar and supports Loupedeck commands
-through shell scripts. Both platforms include live charts, display brightness,
+Both start with the same dashboard, opened from the Windows tray or the macOS
+menu bar. Windows supports direct USB control of the Loupedeck CT. macOS supports
+Loupedeck commands through shell scripts. Both platforms include live charts, display brightness,
 audio and blue-light controls.
 
 The current stable milestone is [`ct-stable-v3`](#restore-the-stable-ct-setup).
@@ -22,7 +22,10 @@ covers the four pages, charts, shortcuts and tiling controls.
 | Built-in display brightness       | n/a                                       | DisplayServices (private framework, ctypes — no install) |
 | CPU/SSD temperature               | LibreHardwareMonitor and Windows NVMe sensors | IOKit IOHID sensors (ctypes — **no sudo**)             |
 | Fan RPM                           | LibreHardwareMonitor HTTP                 | AppleSMC IOConnect (ctypes — **no sudo**)              |
-| GPU load · CPU/GPU power          | pynvml + LibreHardwareMonitor             | `powermetrics` privileged daemon (one-time sudo install) |
+| GPU load · graphics memory        | pynvml                                    | `ioreg` (**no sudo**), memory shared with the CPU      |
+| GPU temperature                   | pynvml                                    | AppleSMC, median of undocumented GPU sensors (**no sudo**) |
+| Disk activity                     | LibreHardwareMonitor and Windows NVMe sensors | psutil, share of time the SSD is busy              |
+| CPU/GPU power · macOS clocks      | pynvml + LibreHardwareMonitor             | `powermetrics` privileged daemon (one-time sudo install) |
 | Smart plugs (Meross) · LAN scan   | cloud / mDNS+SSDP (cross-platform)        | same                                                   |
 
 The architecture: each capability module exposes a stable public API and dispatches to a
@@ -60,9 +63,9 @@ brew install switchaudio-osx        # audio output-device cycling
 brew install smudge/smudge/nightlight   # Night Shift toggle
 ```
 
-Built-in-display brightness, CPU/SSD temperature, and fan RPM need **no** install —
-they're read directly via system frameworks. GPU load and CPU/GPU power need the
-optional privileged sampler (see *GPU load & power on macOS* below).
+Built-in-display brightness, temperatures, GPU load, and fan RPM need **no** install —
+they're read directly from the system. CPU/GPU power and clocks need the
+optional privileged sampler (see *Power & clocks on macOS* below).
 
 Run it:
 
@@ -70,9 +73,14 @@ Run it:
 .venv/bin/python -m bar          # or: scripts/launchers/mac/run.command
 ```
 
-## GPU load & power on macOS (optional, needs sudo once)
+This opens the same dashboard as on Windows. Click the chip in the menu bar, or run the
+command again, to show or hide it. Right-click the chip for the menu. The panel starts out
+pinned. Unpin it to have it hide when you click another app. The shortcuts use ⌘ in place of
+Ctrl. Add `--classic` for the original single-line bar.
 
-macOS gates GPU activity and package power behind root (`powermetrics`). Rather than run
+## Power & clocks on macOS (optional, needs sudo once)
+
+macOS gates package power and live clock speeds behind root (`powermetrics`). Rather than run
 the GUI as root, a tiny stdlib-only sampler runs as root via a LaunchDaemon and writes
 samples to `/tmp/hardware-bar-powermetrics.json`, which the user-level bar reads — the
 same privileged-service pattern LibreHardwareMonitor uses on Windows.
@@ -95,8 +103,8 @@ sudo /usr/bin/python3 macos/powermetrics_daemon.py --dump    # inspect raw power
 ```
 
 The plist key names powermetrics uses for GPU residency/power vary across macOS releases;
-the parser (`macos/powermetrics_daemon.py`) searches the common locations. If GPU%/power
-stay `--` after install, run `--dump` and adjust `parse_sample()` to match your build.
+the parser (`macos/powermetrics_daemon.py`) searches the common locations. If power or clocks
+stay blank after install, run `--dump` and adjust `parse_sample()` to match your build.
 
 ## macOS Loupedeck wiring
 
@@ -743,9 +751,8 @@ Supported metric names: keys of `METRICS` in `bar/charts.py` (e.g. `cpu`,
 `cpu-gpu`, `temps`). Window positions persist under `.charts/`
 (gitignored). Log at `%TEMP%\hardware-bar-charts.log`.
 
-On macOS the unified SoC has no separate `vram`, `gpu-temp` or `disk`
-activity charts. The
-`disk-temps`/`temps` charts track the single internal SSD, CPU charts use a
+On macOS the `vram` chart shows how much of the Mac's shared memory the GPU is
+using, the disk charts track the single internal SSD, CPU charts use a
 0–100% range (no Turbo), and the RAM range follows installed memory.
 
 ## Development checks
@@ -787,7 +794,7 @@ hardware-bar/  (cloned as mac-bar/ on macOS)
 ├── tests/                                     Python and PowerShell tests
 ├── output/pdf/                                CT quick guide
 ├── bar/                                       dashboard, floating bar and live charts
-│   ├── dashboard.py                           Windows tray dashboard
+│   ├── dashboard.py                           Windows tray / macOS menu bar dashboard
 │   ├── deck.py                                Windows CT startup and app profiles
 │   ├── nvme.py                                Windows NVMe sensor queries
 │   ├── __main__.py                            `python -m bar`
@@ -797,7 +804,7 @@ hardware-bar/  (cloned as mac-bar/ on macOS)
 │   ├── _win.py                                PDH CPU + pynvml GPU + LHM HTTP + schtasks
 │   ├── _mac.py                                psutil + IOHID temps + SMC fans + powermetrics
 │   ├── iohid.py                               SoC/SSD temperature sensors (macOS, no sudo)
-│   ├── smc.py                                 AppleSMC fan RPM (macOS, no sudo)
+│   ├── smc.py                                 AppleSMC fan RPM and GPU temperature (macOS, no sudo)
 │   ├── macwin.py                              macOS accessory mode + all-Spaces floating
 │   └── charts.py                              `python -m bar.charts <metric>`
 │

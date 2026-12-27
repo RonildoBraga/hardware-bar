@@ -1,10 +1,12 @@
-"""AppleSMC fan-speed reader (no sudo) via IOKit IOConnectCallStructMethod.
+"""AppleSMC fan-speed and GPU-temperature readers (no sudo) via IOKit IOConnectCallStructMethod.
 
 Fan RPM isn't exposed through the IOHID temperature path (see bar/iohid.py),
 so — like the classic `smc.c` and the exelban/Stats app — we open the AppleSMC
 service and read the `FNum` (fan count) and `F<n>Ac` (fan N actual RPM) keys.
 On Apple Silicon these return IEEE-754 floats (`flt ` type); older Macs use the
 `fpe2` fixed-point encoding, which we also decode.
+
+The same service carries the GPU die sensors, which IOHID does not name.
 
 Pure ctypes; no root required. Any failure (non-Apple SMC, struct mismatch,
 API change) degrades to an empty fan list and the bar hides the FAN field.
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import statistics
 import struct
 
 log = logging.getLogger("bar")
@@ -23,6 +26,7 @@ _LIBSYSTEM = "/usr/lib/libSystem.B.dylib"
 
 _KERNEL_INDEX_SMC = 2
 _SMC_CMD_READ_BYTES = 5
+_SMC_CMD_READ_INDEX = 8
 _SMC_CMD_READ_KEYINFO = 9
 
 
@@ -67,17 +71,10 @@ def _type_str(dtype: int) -> str:
                   (dtype >> 8) & 0xFF, dtype & 0xFF]).decode("ascii", "replace")
 
 
-class FanReader:
-    def __init__(self) -> None:
-        self._ok = False
-        self._conn = None
-        self._n_fans = 0
-        try:
-            self._open()
-            self._n_fans = int(self._read_key("FNum") or 0)
-            self._ok = self._n_fans > 0
-        except Exception as e:  # pragma: no cover - platform dependent
-            log.debug("SMC fan reader unavailable: %s", e)
+class _Smc:
+    """One open connection to the AppleSMC service."""
+
+    _conn = None
 
     def _open(self) -> None:
         self._iokit = ctypes.CDLL(_IOKIT)
@@ -137,6 +134,32 @@ class FanReader:
         raw = bytes(out.bytes[:size])
         return _decode(raw, _type_str(dtype))
 
+    def _key_at(self, index: int) -> str:
+        query = _SMCKeyData()
+        query.data8 = bytes([_SMC_CMD_READ_INDEX])
+        query.data32 = index
+        return self._call(query).key.to_bytes(4, "big").decode("latin-1")
+
+
+class FanReader(_Smc):
+    def __init__(self) -> None:
+        self._ok = False
+        self._n_fans = 0
+        self._max: dict[int, float] = {}
+        try:
+            self._open()
+            self._n_fans = int(self._read_key("FNum") or 0)
+            self._ok = self._n_fans > 0
+            for i in range(self._n_fans):
+                self._max[i] = self._read_key(f"F{i}Mx") or 0.0
+        except Exception as e:  # pragma: no cover - platform dependent
+            log.debug("SMC fan reader unavailable: %s", e)
+
+    def percent(self, fan: int, rpm: float) -> float | None:
+        """Fan speed as a share of its maximum, or None if the maximum is unknown."""
+        top = self._max.get(fan)
+        return min(100.0, 100.0 * rpm / top) if top else None
+
     def read_rpms(self) -> list[float]:
         """Return actual RPM for each fan (skips fans reading 0/None)."""
         if not self._ok:
@@ -150,6 +173,37 @@ class FanReader:
             if v is not None:
                 rpms.append(v)
         return rpms
+
+
+class GpuTempReader(_Smc):
+    """GPU die temperature from the SMC's `Tg..` sensors.
+
+    Apple documents none of these and the set differs per chip, so find the keys
+    once and report the median. That ignores the few that carry a fixed offset.
+    """
+
+    def __init__(self) -> None:
+        self._keys: list[str] = []
+        try:
+            self._open()
+            for i in range(int(self._read_key("#KEY") or 0)):
+                key = self._key_at(i)
+                if key.startswith("Tg"):
+                    self._keys.append(key)
+        except Exception as e:  # pragma: no cover - platform dependent
+            log.debug("SMC GPU temperature unavailable: %s", e)
+        self._ok = bool(self._keys)
+
+    def read(self) -> float | None:
+        values = []
+        for key in self._keys:
+            try:
+                value = self._read_key(key)
+            except Exception:
+                continue
+            if value is not None and 10 < value < 130:  # skip idle and unused sensors
+                values.append(value)
+        return statistics.median(values) if values else None
 
 
 def _decode(raw: bytes, dtype: str) -> float | None:

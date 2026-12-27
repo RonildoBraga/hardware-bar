@@ -7,7 +7,7 @@ remote server) runs as root, streams `powermetrics`, and writes the parsed
 numbers to a world-readable JSON file that the user-level bar polls.
 
 It deliberately supplies only what Apple gates behind root — GPU active
-residency and CPU/GPU package power. Temperatures and fan RPM are read without
+residency, CPU/GPU package power and live clock speeds. Temperatures and fan RPM are read without
 privileges by the bar itself (bar/iohid.py + bar/smc.py), so they're not here.
 
 Run modes:
@@ -56,7 +56,7 @@ def _find(d, *keys):
 
 
 def parse_sample(pl: dict) -> dict:
-    """Extract {gpu_pct, gpu_power_w, cpu_power_w} from one powermetrics plist.
+    """Extract {gpu_pct, gpu_power_w, cpu_power_w, cpu/gpu_clock_ghz} from one powermetrics plist.
 
     Key locations vary across macOS releases, so we look in both the top level
     and the `processor`/`gpu` sub-dicts and accept several spellings. Power
@@ -83,7 +83,25 @@ def parse_sample(pl: dict) -> dict:
     elif idle is not None:
         out["gpu_pct"] = round((1.0 - float(idle)) * 100.0, 1)
 
+    gpu_clock = _ghz(_find(gpu, "freq_hz"))
+    if gpu_clock is not None:
+        out["gpu_clock_ghz"] = gpu_clock
+    # The performance and efficiency cores run at different speeds. Report the fastest.
+    clusters = _find(proc, "clusters") or []
+    clocks = [c for c in (_ghz(_find(cluster, "freq_hz")) for cluster in clusters)
+              if c is not None]
+    if clocks:
+        out["cpu_clock_ghz"] = max(clocks)
+
     return out
+
+
+def _ghz(freq) -> float | None:
+    """powermetrics reports `freq_hz` in Hz for the CPU but in MHz for the GPU."""
+    if freq is None:
+        return None
+    freq = float(freq)
+    return round(freq / (1e9 if freq > 1e6 else 1e3), 2)
 
 
 def _write(data: dict) -> None:

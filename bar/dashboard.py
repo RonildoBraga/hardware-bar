@@ -1,24 +1,31 @@
-"""Tray dashboard for the hardware monitor. All sensor I/O stays on the poll thread."""
+"""Tray dashboard for the hardware monitor on Windows and macOS. All sensor I/O stays on the poll thread."""
 from collections import deque
 from datetime import datetime
 from pathlib import Path
 from time import monotonic
 
 from PyQt6.QtCore import Qt, QThread, QMetaObject, QTimer, QPointF, QSettings
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QShortcut
+from PyQt6.QtGui import QColor, QCursor, QIcon, QPainter, QPen, QPixmap, QShortcut
 from PyQt6.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton,
     QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
-from _common import load_window_pos, save_window_pos
-from bar import deck
+from _common import IS_MACOS, load_window_pos, save_window_pos
+from bar import deck, macwin
 
 POSITION = Path(__file__).resolve().parents[1] / ".charts" / "hardware.json"
 COMPACT_WIDTH = 552
 PAGES = ("Overview", "Cooling", "Storage", "Desktop")
 DARK = "#1B1D22 #282B32 #3C414B #F5F6F8 #B5BECB #90D2FF #273F52 #65DFB5 #F4C36B #C8A5FF"
 LIGHT = "#F3F5F9 #FFFFFF #DDE2EA #192334 #526379 #005EAA #DCEEFE #007452 #965400 #7846BB"
+FONT = ".AppleSystemUIFont" if IS_MACOS else "Segoe UI"
+COMPUTER = "This Mac" if IS_MACOS else "Local PC"
+BLUE_LIGHT = "Night Shift" if IS_MACOS else "Night Light"
+COOLING = ([("fan", "Fans")] if IS_MACOS else
+           [("pump", "AIO pump"), ("fan", "Case fans"), ("gf", "GPU fans")])
+# The Windows icon font does not exist on macOS, so the same shapes are drawn there.
+GLYPHS = {"pin": "\ue718", "more": "\ue712", "close": "\ue8bb"}
 
 
 def value(n, suffix="", digits=0):
@@ -30,9 +37,10 @@ def memory(used, total):
 
 
 def chip_icon():
-    image = QPixmap(48, 48)
+    image = QPixmap(96, 96)
     image.fill(Qt.GlobalColor.transparent)
     p = QPainter(image)
+    p.scale(2, 2)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setPen(QPen(QColor("#90D2FF"), 3))
     p.setBrush(QColor("#273F52"))
@@ -42,6 +50,32 @@ def chip_icon():
         for a, b in ((2, 8), (40, 46)):
             p.drawLine(n, a, n, b)
             p.drawLine(a, n, b, n)
+    p.end()
+    return QIcon(image)
+
+
+def glyph_icon(name, color):
+    """Draw a header button's symbol on a 16-unit grid, sharp on Retina displays."""
+    image = QPixmap(64, 64)
+    image.fill(Qt.GlobalColor.transparent)
+    p = QPainter(image)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.scale(4, 4)
+    p.setPen(QPen(QColor(color), 1.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                  Qt.PenJoinStyle.RoundJoin))
+    if name == "close":
+        p.drawLine(QPointF(3.5, 3.5), QPointF(12.5, 12.5))
+        p.drawLine(QPointF(12.5, 3.5), QPointF(3.5, 12.5))
+    elif name == "more":
+        p.setBrush(QColor(color))
+        for x in (3, 8, 13):
+            p.drawEllipse(QPointF(x, 8), 0.7, 0.7)
+    else:
+        p.translate(8, 8)
+        p.rotate(45)
+        p.drawPolygon([QPointF(x, y) for x, y in (
+            (-2.5, -7), (2.5, -7), (2, -2), (4, 1), (-4, 1), (-2, -2))])
+        p.drawLine(QPointF(0, 1), QPointF(0, 7))
     p.end()
     return QIcon(image)
 
@@ -107,7 +141,11 @@ class Pages(QStackedWidget):
 
 class Dashboard(QWidget):
     def __init__(self, worker, disks):
-        super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint |
+        # macOS hides Tool windows whenever another app is in front, and draws a
+        # shadow that goes stale when a translucent window changes size.
+        kind = (Qt.WindowType.Window | Qt.WindowType.NoDropShadowWindowHint if IS_MACOS
+                else Qt.WindowType.Tool)
+        super().__init__(None, kind | Qt.WindowType.FramelessWindowHint |
                          Qt.WindowType.WindowStaysOnTopHint)
         self.setWindowTitle("Hardware")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -118,6 +156,7 @@ class Dashboard(QWidget):
         self.graphs = []
         self.last_sample = None
         self.drag = None
+        self.hidden_at = 0.0
         self.icon = chip_icon()
         self.setWindowIcon(self.icon)
         outer = QVBoxLayout(self)
@@ -134,12 +173,14 @@ class Dashboard(QWidget):
         header.addWidget(QLabel("Hardware", objectName="title"), 1)
         self.state = QLabel("Starting")
         header.addWidget(self.state)
-        self.pin = QPushButton("\ue718", objectName="icon")
+        self.pin = QPushButton(objectName="icon")
         self.pin.setCheckable(True)
-        self.pin.setChecked(self.settings.value("pin", False, type=bool))
-        self.pin.clicked.connect(lambda: self.settings.setValue("pin", self.pin.isChecked()))
-        more = QPushButton("\ue712", objectName="icon")
-        close = QPushButton("\ue8bb", objectName="icon")
+        # The Mac widget replaces an always-visible bar, so it starts out pinned.
+        self.pin.setChecked(self.settings.value("pin", IS_MACOS, type=bool))
+        self.pin.toggled.connect(self.pin_changed)
+        more = QPushButton(objectName="icon")
+        close = QPushButton(objectName="icon")
+        self.glyphs = {"pin": self.pin, "more": more, "close": close}
         close.clicked.connect(self.hide)
         for button, name in ((self.pin, "Keep open"), (more, "Settings"), (close, "Hide (Esc)")):
             button.setToolTip(name)
@@ -189,7 +230,8 @@ class Dashboard(QWidget):
         self.apply_theme(theme.isChecked())
         self.tray = QSystemTrayIcon(self.icon, self)
         self.tray.setToolTip("Hardware")
-        self.tray.setContextMenu(self.menu)
+        if not IS_MACOS:  # there, a left click would open the menu as well
+            self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self.tray_click)
         self.tray.show()
         QShortcut("Esc", self, activated=self.hide)
@@ -239,12 +281,12 @@ class Dashboard(QWidget):
         self.card(0, "Memory", [("ram", "System"), ("vram", "Graphics")])
         self.card(0, "Network", [("down", "↓  Download"), ("up", "↑  Upload")])
         self.card(1, "Power and clocks", [("cpu", "Processor"), ("gpu", "Graphics")])
-        self.card(1, "Cooling", [("pump", "AIO pump"), ("fan", "Case fans"), ("gf", "GPU fans")])
+        self.card(1, "Cooling", COOLING)
         for d in self.disks:
             self.card(2, f"{d.label}    ·    {d.lhm_model}",
                       [(d.label, "Temperature   /   Activity")])
         self.card(3, "Audio", [("out", "Output"), ("vol", "Volume")])
-        self.card(3, "Display", [("bri", "Brightness"), ("nl", "Night Light")])
+        self.card(3, "Display", [("bri", "Brightness"), ("nl", BLUE_LIGHT)])
         for i in range(self.stack.count()):
             self.stack.widget(i).layout().addStretch()
 
@@ -262,11 +304,23 @@ class Dashboard(QWidget):
         except OSError as exc:
             QMessageBox.warning(self, "Loupedeck CT", str(exc))
 
+    def pin_changed(self, pinned):
+        self.settings.setValue("pin", pinned)
+        self.color_glyphs()
+
+    def color_glyphs(self):
+        """Match the drawn symbols to the theme. Windows takes them from its icon font."""
+        for name, button in self.glyphs.items():
+            if IS_MACOS:
+                button.setIcon(glyph_icon(name, self.colors[button.isChecked()]))
+            else:
+                button.setText(GLYPHS[name])
+
     def apply_theme(self, light):
         self.settings.setValue("light", light)
         bg, card, edge, ink, muted, accent, tint, good, warn, violet = (LIGHT if light else DARK).split()
         self.setStyleSheet(f"""
-            QWidget {{color:{ink}; font: 13px 'Segoe UI';}}
+            QWidget {{color:{ink}; font: 13px '{FONT}';}}
             #panel, QMenu {{background:{bg}; border:1px solid {edge}; border-radius:13px;}}
             #card {{background:{card}; border-radius:9px;}}
             #title {{font-size:22px; font-weight:600;}}
@@ -284,6 +338,8 @@ class Dashboard(QWidget):
             QMenu::item:disabled {{color:{muted};}}
             QMenu {{padding:5px;}}
         """)
+        self.colors = ink, accent
+        self.color_glyphs()
         for graph in self.graphs:
             graph.colors = edge, muted, accent, violet
             graph.update()
@@ -315,7 +371,7 @@ class Dashboard(QWidget):
         self.last_sample = now = monotonic()
         self.graphs[0].add(now, s.cpu_pct, s.gpu_pct)
         self.graphs[1].add(now, s.cpu_temp_c, s.gpu_temp_c)
-        self.source.setText("Local PC    ·    " + datetime.now().strftime("Updated %H:%M:%S"))
+        self.source.setText(COMPUTER + "    ·    " + datetime.now().strftime("Updated %H:%M:%S"))
         for prefix, name in (("cpu", "CPU"), ("gpu", "GPU")):
             self.fields[prefix+"%"].setText(name + "   " + value(getattr(s, prefix+"_pct"), "%"))
             self.fields[prefix+"°C"].setText(name + "   " + value(getattr(s, prefix+"_temp_c"), " °C"))
@@ -341,7 +397,9 @@ class Dashboard(QWidget):
                 readings[d.label] = value(d.temp_c, " °C") + "   /   " + value(d.activity_pct, "%")
                 available += 1
         for key, text in readings.items():
-            label = self.fields[key]
+            label = self.fields.get(key)
+            if label is None:  # a row this platform leaves out
+                continue
             label.setToolTip(text)
             label.setText(label.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, 312))
         self.status("Cached sensors" if s.lhm_cached else "Live", not s.lhm_cached)
@@ -359,12 +417,19 @@ class Dashboard(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if IS_MACOS:
+            macwin.float_on_all_spaces(self)
         # Qt finishes laying out the active page after the first show on Windows.
         QTimer.singleShot(0, self.anchor)
 
     def tray_click(self, reason):
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
-            self.toggle()
+            # Clicking the menu bar icon can take focus first, which hides an
+            # unpinned panel. Don't let the same click bring it straight back.
+            if not IS_MACOS or self.isVisible() or monotonic() - self.hidden_at > 0.3:
+                self.toggle()
+        elif IS_MACOS and reason == QSystemTrayIcon.ActivationReason.Context:
+            self.menu.popup(QCursor.pos())
 
     def toggle(self):
         if self.isVisible():
@@ -373,6 +438,8 @@ class Dashboard(QWidget):
             self.anchor()
             self.show()
             self.raise_()
+            if IS_MACOS:
+                macwin.activate()
             self.activateWindow()
 
     def changeEvent(self, event):
@@ -380,6 +447,7 @@ class Dashboard(QWidget):
         if (event.type() == event.Type.ActivationChange and not self.isActiveWindow()
                 and hasattr(self, "menu") and not self.menu.isVisible()
                 and not self.pin.isChecked() and not QApplication.activePopupWidget()):
+            self.hidden_at = monotonic()
             self.hide()
 
     def mousePressEvent(self, event):
