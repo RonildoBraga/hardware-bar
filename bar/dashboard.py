@@ -20,6 +20,7 @@ PAGES = ("Overview", "Cooling", "Storage", "Desktop")
 DARK = "#1B1D22 #282B32 #3C414B #F5F6F8 #B5BECB #90D2FF #273F52 #65DFB5 #F4C36B #C8A5FF"
 LIGHT = "#F3F5F9 #FFFFFF #DDE2EA #192334 #526379 #005EAA #DCEEFE #007452 #965400 #7846BB"
 FONT = ".AppleSystemUIFont" if IS_MACOS else "Segoe UI"
+ICON_FONT = "" if IS_MACOS else "font:15px 'Segoe Fluent Icons';"
 COMPUTER = "This Mac" if IS_MACOS else "Local PC"
 BLUE_LIGHT = "Night Shift" if IS_MACOS else "Night Light"
 COOLING = ([("fan", "Fans")] if IS_MACOS else
@@ -334,7 +335,7 @@ class Dashboard(QWidget):
             QPushButton, QMenu::item {{padding:7px 10px; border:none; border-radius:6px;}}
             QPushButton:hover, QMenu::item:selected {{background:{edge};}}
             QPushButton:checked {{background:{tint}; color:{accent};}}
-            #icon {{font:15px 'Segoe Fluent Icons'; padding:9px;}}
+            #icon {{{ICON_FONT} padding:9px;}}
             QMenu::item:disabled {{color:{muted};}}
             QMenu {{padding:5px;}}
         """)

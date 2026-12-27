@@ -1,5 +1,4 @@
 import unittest
-import sys
 from unittest.mock import Mock
 
 from PyQt6.QtCore import QRect, QSize
@@ -9,7 +8,6 @@ from bar.model import Sample
 
 
 class ChartTests(unittest.TestCase):
-    @unittest.skipIf(sys.platform == "darwin", "Apple Silicon uses unified memory")
     def test_vram_chart_reports_percentage_and_handles_missing_capacity(self):
         metric = METRICS["vram"]
         read = metric.series[0][2]
