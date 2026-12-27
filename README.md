@@ -2,9 +2,8 @@
 
 Hardware Bar displays live hardware readings on Windows and Apple Silicon Macs.
 Both start with the same dashboard, opened from the Windows tray or the macOS
-menu bar. Windows supports direct USB control of the Loupedeck CT. macOS supports
-Loupedeck commands through shell scripts. Both platforms include live charts, display brightness,
-audio and blue-light controls.
+menu bar, and both drive the Loupedeck CT directly over USB. Both platforms include live charts,
+display brightness, audio and blue-light controls.
 
 The current stable milestone is [`ct-stable-v3`](#restore-the-stable-ct-setup).
 The [CT quick guide](output/pdf/Loupedeck%20CT%20-%20Quick%20Guide.pdf)
@@ -106,24 +105,47 @@ The plist key names powermetrics uses for GPU residency/power vary across macOS 
 the parser (`macos/powermetrics_daemon.py`) searches the common locations. If power or clocks
 stay blank after install, run `--dump` and adjust `parse_sample()` to match your build.
 
-## macOS Loupedeck wiring
+## Direct USB control for Loupedeck CT on macOS
 
-Point each Loupedeck command at the venv Python with the module form, working dir =
-project root — same model as Windows, different paths:
+The same bridge that drives the CT on Windows runs on the Mac, so the Loupedeck
+app isn't needed. It draws the same four pages, side displays and wheel. It needs
+Node 20 or newer. Install it once after the Python setup above:
 
 ```
-Command: ~/Developer/mac-bar/.venv/bin/python
-Args:    -m brightness.client 0 +5      (CW/CCW dial -> per-display brightness)
-         -m audio --vol +5              (volume up)
-         -m audio --cycle               (cycle output device)
-         -m nightlight --toggle         (Night Shift)
-         -m bar.charts cpu              (toggle a live chart)
-Working dir: ~/Developer/mac-bar
+npm --prefix deck ci
 ```
 
-Thin wrappers are provided in `scripts/launchers/mac/` (`brightness.sh`, `audio.sh`,
-`nightlight.sh`, `charts.sh`, `meross.sh`, and `run.command`) if you'd rather bind to a
-script than a python invocation.
+Open **… → Loupedeck CT** in the dashboard or menu bar menu to start or stop USB.
+`python -m bar --ct-startup` starts the dashboard hidden together with the bridge.
+
+**Allow Accessibility once.** Shortcuts, scrolling, window snapping and tiling
+control other apps, so macOS asks for this permission the first time you use one.
+Turn on the entry macOS adds under **System Settings → Privacy & Security →
+Accessibility**. It is named after the program that started the bridge, usually
+Python. Until then the wheel shows **ALLOW ACCESS**. Readings, volume, brightness,
+Night Shift and audio output work without it.
+
+If the CT is connected but the bridge reports **Port busy**, the Logi Plugin Service
+from Options+ probably holds it. Turn it off as described for Windows below.
+
+| Where the Mac differs | What it does |
+|---|---|
+| Shortcuts | Use the Mac equivalents, such as Cmd+C to copy, Ctrl+Tab for the next tab, and Cmd+[ and Cmd+] for back and forward |
+| Button 5 | Select an area and copy it to the clipboard (Ctrl+Shift+Cmd+4) |
+| Button 7 | Activity Monitor |
+| Left, Max, Right | Move the active window within the work area. Restore returns it, or minimizes a window that was never moved |
+| Task View, Desktop, Files, Search | Mission Control, Show Desktop, Finder, Spotlight |
+| Clipboard | Spotlight's clipboard history (macOS 26 or newer) |
+| Cooling | CPU, GPU and SSD temperature, both fans and CPU power. Fan speed is read only |
+| Gaming | GPU, CPU, memory, power, network and fan readings. FPS needs NVIDIA FrameView, which is Windows only |
+| Tiling | Same controls. It arranges the windows of the current Space on the active display |
+
+The shortcuts are in `deck/mac.json`. Check `$TMPDIR/hardware-bar-ct-session.log` for
+the connection log. For foreground diagnostics with the bridge stopped, run
+`node deck/main.js --trace`.
+
+To use the official Loupedeck software instead, point each command at the venv Python
+with the project root as working directory, or at the wrappers in `scripts/launchers/mac/`.
 
 ## Direct USB control for Loupedeck CT on Windows
 

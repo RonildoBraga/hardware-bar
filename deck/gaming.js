@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { mac } from './platform.js'
 
 // Only the Gaming page owns a frame session. On rapid re-entry, wait for
 // the old SDK session to release its pipe before opening the next one.
 export class Gaming {
-  constructor(python, root) {
+  constructor(python, root, supported = !mac) {
+    this.supported = supported
     this.python = python
     this.root = root
     this.active = false
@@ -19,7 +21,7 @@ export class Gaming {
     this.data = { state: 'starting' }
     this.updated = Date.now()
     if (active) {
-      if (!this.child) this.start()
+      if (!this.child && this.supported) this.start()
     } else if (this.child) {
       this.child.stdin.end()
     }
@@ -75,7 +77,8 @@ export class Gaming {
         if (Number.isFinite(power)) this.peaks[chip] = Math.max(this.peaks[chip] ?? 0, power)
       }
     }
-    const data = Date.now() - this.updated > 3500 ? { state: 'unavailable' } : this.data
+    // FrameView is Windows only. Power peaks still work without it.
+    const data = !this.supported ? { state: 'unsupported' } : Date.now() - this.updated > 3500 ? { state: 'unavailable' } : this.data
     return { ...data, peaks: { ...this.peaks }, cleared: Date.now() < this.clearedUntil }
   }
 }

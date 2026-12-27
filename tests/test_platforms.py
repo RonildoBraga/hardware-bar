@@ -132,6 +132,16 @@ class PlatformTests(unittest.TestCase):
             with self.subTest(args=args):
                 launch(*args)
 
+    @unittest.skipUnless(IS_MACOS, "Mac bridge launch")
+    def test_mac_starts_the_ct_bridge_only_when_asked(self):
+        for args, calls in ((["bar"], 0), (["bar", "--ct-startup"], 1)):
+            with (self.subTest(args=args), patch.object(sys, "argv", args),
+                  patch.object(__main__, "setup_logging", return_value=(Mock(), None)),
+                  patch.object(main, "main", return_value=0),
+                  patch("bar.deck.start_at_login") as start):
+                self.assertEqual(__main__.launch(), 0)
+                self.assertEqual(start.call_count, calls)
+
     @unittest.skipUnless(IS_MACOS, "Native Mac object bridge")
     def test_mac_window_bridge_wraps_native_object_pointer(self):
         import objc

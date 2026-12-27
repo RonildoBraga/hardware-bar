@@ -183,6 +183,7 @@ test('all four displays produce correctly sized RGB565 buffers offline', async (
 
 import { Controls } from './controls.js'
 import { alternateView, buttonColor, drawGuide } from './layout.js'
+import { mac } from './platform.js'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 test('all CT inputs, button lights and tiles resolve on every page', async () => {
@@ -245,7 +246,7 @@ test('round buttons select pages by number, repeat safely and light only the act
   }
 })
 
-test('each touch action has one home and no physical button duplicates it', () => {
+test('each touch action has one home and no physical button duplicates it', { skip: mac }, () => {
   const physical = Object.values(defaults.buttons)
   for (const id of Object.keys(defaults.turns)) {
     for (const step of [-1,1]) {

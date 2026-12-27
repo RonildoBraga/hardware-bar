@@ -5,10 +5,13 @@ import json
 import logging
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
+
+from _common import IS_MACOS, IS_WINDOWS
 
 ROOT = Path(__file__).resolve().parents[1] / "deck"
 CONFIG = ROOT / "config.local.json"
@@ -19,6 +22,11 @@ def foreground_profile(apps):
     """Only send the executable name if it has an app-specific page."""
     if not apps:
         return ""
+    if IS_MACOS:
+        from AppKit import NSWorkspace
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        name = (app.localizedName() or "").lower() if app else ""
+        return name if name in apps else ""
     pid = wintypes.DWORD()
     user = ctypes.windll.user32
     user.GetForegroundWindow.restype = wintypes.HWND
@@ -68,12 +76,42 @@ def connection():
     return False, "Offline"
 
 
+def background():
+    """Popen options that hide the console and survive this process."""
+    options = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if IS_WINDOWS:
+        return dict(options, creationflags=subprocess.CREATE_NO_WINDOW)
+    return dict(options, start_new_session=True)
+
+
+def node():
+    """Find Node. An app started at login on macOS has none of the shell's PATH."""
+    if IS_WINDOWS:
+        return "node.exe"
+    found = shutil.which("node")
+    if found:
+        return found
+    home = Path.home()
+
+    def version(path):
+        return [int(n) if n.isdigit() else 0 for n in path.parts[-3].lstrip("v").split(".")]
+
+    managed = sorted(home.glob(".nvm/versions/node/*/bin/node"), key=version, reverse=True)
+    for path in (Path("/opt/homebrew/bin/node"), Path("/usr/local/bin/node"),
+                 home / ".volta/bin/node", home / ".asdf/shims/node",
+                 home / ".local/share/mise/shims/node",
+                 home / ".local/share/fnm/aliases/default/bin/node",
+                 home / "Library/Application Support/fnm/aliases/default/bin/node", *managed):
+        if path.exists():
+            return str(path)
+    raise FileNotFoundError("Node.js was not found")
+
+
 def set_running(start):
-    args = ["node.exe", str(ROOT / "main.js"), "--log" if start else "--stop"]
-    subprocess.Popen(
-        args, cwd=ROOT, creationflags=subprocess.CREATE_NO_WINDOW,
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
+    args = [node(), str(ROOT / "main.js"), "--log" if start else "--stop"]
+    if start and not (ROOT / "node_modules").is_dir():
+        raise FileNotFoundError("The bridge is not installed. Run: npm --prefix deck ci")
+    subprocess.Popen(args, cwd=ROOT, **background())
 
 
 def start_at_login():
@@ -89,8 +127,7 @@ def start_at_login():
         # The existing client starts the daemon on demand if it isn't running.
         subprocess.Popen(
             [sys.executable, "-m", "brightness.client", "--cmd", "status"],
-            cwd=ROOT.parent, creationflags=subprocess.CREATE_NO_WINDOW,
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            cwd=ROOT.parent, **background(),
         )
     except OSError:
         log.exception("Could not query brightness at sign-in")

@@ -37,6 +37,31 @@ class DeckTests(unittest.TestCase):
             single.return_value.signal_existing.assert_called_with(b"close")
             start.assert_called_once()
 
+    @unittest.skipIf(IS_WINDOWS, "POSIX launcher")
+    def test_bridge_starts_detached_and_reports_missing_parts(self):
+        with TemporaryDirectory() as folder, patch.object(deck, "ROOT", Path(folder)), \
+                patch("bar.deck.shutil.which", return_value="/opt/homebrew/bin/node"), \
+                patch("bar.deck.subprocess.Popen") as spawn:
+            with self.assertRaisesRegex(OSError, "npm --prefix deck ci"):
+                deck.set_running(True)
+            spawn.assert_not_called()
+            (Path(folder) / "node_modules").mkdir()
+            deck.set_running(True)
+            self.assertEqual(spawn.call_args.args[0],
+                             ["/opt/homebrew/bin/node", str(Path(folder) / "main.js"), "--log"])
+            self.assertTrue(spawn.call_args.kwargs["start_new_session"])
+
+    @unittest.skipIf(IS_WINDOWS, "POSIX launcher")
+    def test_node_is_found_without_a_login_shell_path(self):
+        with TemporaryDirectory() as folder, patch("bar.deck.shutil.which", return_value=None), \
+                patch("bar.deck.Path.home", return_value=Path(folder)):
+            for version in ("v9.1.0", "v22.15.1"):
+                path = Path(folder) / ".nvm/versions/node" / version / "bin/node"
+                path.parent.mkdir(parents=True)
+                path.touch()
+            found = deck.node()
+            self.assertTrue(found.endswith("v22.15.1/bin/node") or not found.startswith(folder))
+
     def test_empty_profiles_do_not_query_foreground_window(self):
         with patch("psutil.Process") as process:
             self.assertEqual(deck.foreground_profile(set()), "")

@@ -332,7 +332,7 @@ class PollWorker(QObject):
         super().__init__()
         self._poller: Poller | None = None
         self._profiles = None
-        if IS_WINDOWS:
+        if IS_WINDOWS or IS_MACOS:
             from bar.deck import Profiles
             self._profiles = Profiles()
         self._timer: QTimer | None = None

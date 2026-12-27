@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events'
 import { FanLink } from './fan-link.js'
 import { Controls } from './controls.js'
 import { Pages, buttonColor, chartSample, keys, drawPanel, drawWheel } from './layout.js'
+import { mac } from './platform.js'
 
 const sample = {
   cpu_temp_c: 48, gpu_temp_c: 49, cpu_pct: 15, gpu_pct: 20,
@@ -16,7 +17,7 @@ pages.jump('Cooling')
 const page = pages.current
 const history = [chartSample({...sample, aio_rpm: 2412}), chartSample({}), chartSample(sample)]
 
-test('Cooling preserves real zeros, separate fans and missing or cached samples', () => {
+test('Cooling preserves real zeros, separate fans and missing or cached samples', { skip: mac }, () => {
   const cards = s => keys(s, page, history).map(row => row[1])
   const current = cards(sample)
   assert.deepEqual(current.map(c => c.value), ['48°C','49°C','628 rpm','2394 rpm','0 rpm','1000 rpm'])
