@@ -80,13 +80,17 @@ Ctrl. Add `--classic` for the original single-line bar.
 ### Start at login on macOS
 
 ```
-./scripts/install/install-bar-autostart.sh                   # turn on (no sudo)
+./scripts/install/install-bar-autostart.sh                   # dashboard only
+./scripts/install/install-bar-autostart.sh --ct              # dashboard and CT
+./scripts/install/install-bar-autostart.sh --ct-startup      # CT with dashboard hidden
 ./scripts/install/install-bar-autostart.sh --uninstall       # turn off
 ```
 
-This adds a LaunchAgent that opens the bar at your next login. A bar that is already
-running is left alone, and **Exit** closes the bar until you next log in. Run the installer
-again if you move the project folder.
+Choose one command and run it without sudo. For CT modes, complete the
+[Mac USB setup](#direct-usb-control-for-loupedeck-ct-on-macos) first.
+The per-user LaunchAgent takes effect at your next login. Running the installer
+again replaces the previous selection and leaves the current session alone.
+Repeat the installation if you move the project folder.
 
 ## Power & clocks on macOS (optional, needs sudo once)
 
@@ -120,15 +124,16 @@ stay blank after install, run `--dump` and adjust `parse_sample()` to match your
 
 The same bridge that drives the CT on Windows runs on the Mac, so the Loupedeck
 app isn't needed. It draws the same four pages, side displays and wheel. It needs
-Node 20 or newer. Install it once after the Python setup above:
+Node 24 for the tested setup. Install the dependencies after the Python setup above:
 
 ```
 npm --prefix deck ci
 ```
 
 Open **… → Loupedeck CT** in the dashboard or menu bar menu to start or stop USB.
-`python -m bar --ct` starts the dashboard and the bridge together. `--ct-startup` does
-the same with the dashboard hidden.
+`.venv/bin/python -m bar --ct` starts the dashboard and the bridge together.
+Use `--ct-startup` to keep the dashboard hidden. The Mac requests 100% CT
+brightness on connection. Windows requests 80%.
 
 **Allow Accessibility once.** Shortcuts, scrolling, window snapping and tiling
 control other apps, so macOS asks for this permission the first time you use one.
@@ -803,7 +808,7 @@ python -m unittest discover -v
 ruff check --select E9,F .
 ```
 
-The Windows CI job also runs `npm --prefix deck test` and the simulated
+Both CI jobs run `npm --prefix deck test`. Windows also runs the simulated
 cooling tests. [Test the handoff](#checking-the-fan-handoff) separately
 when a matching local monitor library is available. Use Python 3.13,
 Node 24 and PowerShell 7.3 or newer for the Windows checks. Ruff is a

@@ -47,6 +47,19 @@ class MacAutostartTests(unittest.TestCase):
             self.assertEqual(self.run_script("--uninstall").returncode, 0)
             self.assertFalse(self.plist.exists())
 
+    def test_ct_login_options_replace_each_other_and_preserve_default(self):
+        self.python.parent.mkdir(parents=True)
+        self.python.symlink_to(sys.executable)
+        for args in (("--ct",), ("--ct-startup",), ()):
+            result = self.run_script(*args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            agent = plistlib.loads(self.plist.read_bytes())
+            self.assertEqual(agent["ProgramArguments"], [str(self.python), "-m", "bar", *args])
+        installed = self.plist.read_bytes()
+        for args in (("--ct", "--uninstall"), ("--unknown",)):
+            self.assertEqual(self.run_script(*args).returncode, 2)
+            self.assertEqual(self.plist.read_bytes(), installed)
+
     def test_missing_environment_installs_nothing(self):
         result = self.run_script()
         self.assertEqual(result.returncode, 1)

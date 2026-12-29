@@ -2,10 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { LoupedeckCTv2 } from 'loupedeck'
-import { connect, light } from './usb.js'
+import { connect } from './usb.js'
 
 const ct = { vendorId: 0x2ec2, productId: 7, path: 'COM9' }
-const windowsOnly = { skip: process.platform !== 'win32' }
+const firmwareLevel = { win32: 8, darwin: 10 }[process.platform]
+const unsupported = firmwareLevel === undefined
 
 class TestDevice extends EventEmitter {
   static ports = [ct]
@@ -35,8 +36,7 @@ test('only one matching CT can be opened and it must identify itself', async () 
   await assert.rejects(connect(Unknown), /identity/)
 })
 
-test('Windows requests 80% after identifying the CT on every connection', async () => {
-  const { LoupedeckCTv2 } = await import('loupedeck')
+test('each connection sends the platform brightness once after identifying the CT', async () => {
   const events = []
   class Probe extends LoupedeckCTv2 {
     static async list() { return [ct] }
@@ -49,25 +49,25 @@ test('Windows requests 80% after identifying the CT on every connection', async 
   }
   await connect(Probe)
   await connect(Probe)
-  const expected = process.platform === 'win32' ? ['identified', [0x09, 8]] : ['identified']
+  const expected = unsupported ? ['identified'] : ['identified', [0x09, firmwareLevel]]
   assert.deepEqual(events, [...expected, ...expected])
 })
 
-test('a missing brightness acknowledgment cannot stall the first frame', { ...windowsOnly, timeout: 3000 }, async () => {
+test('a missing brightness acknowledgment cannot stall the first frame', { skip: unsupported, timeout: 3000 }, async () => {
   class Silent extends TestDevice {
     setBrightness() { return new Promise(() => {}) }
   }
   assert.ok(await connect(Silent) instanceof Silent)
 })
 
-test('an unsupported CT brightness command does not prevent rendering', windowsOnly, async () => {
+test('an unsupported CT brightness command does not prevent rendering', { skip: unsupported }, async () => {
   class NoBacklightAck extends TestDevice {
     async setBrightness() { throw Error('Unsupported') }
   }
   assert.ok(await connect(NoBacklightAck) instanceof NoBacklightAck)
 })
 
-test('a disconnect during backlight setup aborts that USB session', windowsOnly, async () => {
+test('a disconnect during backlight setup aborts that USB session', { skip: unsupported }, async () => {
   class Unplugged extends TestDevice {
     async setBrightness() {
       this.emit('disconnect', Error('CT unplugged'))
@@ -88,14 +88,4 @@ test('a busy port reports the driver error immediately and retries on a later at
   await assert.rejects(connect(Busy), /Access denied/)
   assert.equal(attempts, 1)
   assert.ok(await connect(Busy) instanceof Busy)
-})
-
-test('display brightness uses the firmware scale and a refusal is not fatal', async () => {
-  const device = new LoupedeckCTv2({ autoConnect: false })
-  const sent = []
-  device.send = async (command, data) => { sent.push([command, ...data]) }
-  await light(device)
-  assert.deepEqual(sent, [[0x09, 10]])
-  device.send = async () => { throw Error('refused') }
-  await light(device)
 })

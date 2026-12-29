@@ -4,7 +4,7 @@ import { Console } from 'node:console'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { connect, bounded, light, release } from './usb.js'
+import { connect, bounded, release } from './usb.js'
 import { Controls } from './controls.js'
 import { keys, Pages, reading, drawPanel, drawSide, drawWheel, drawGuide, buttonColor, chartSample } from './layout.js'
 import { manageCharts, openCharts } from './charts.js'
@@ -248,7 +248,6 @@ while (!stopRequested()) {
   try {
     await status('Connecting')
     device = await connect()
-    if (mac) await light(device)
     await session(device)
   } catch (error) {
     console.error(error.message || error)

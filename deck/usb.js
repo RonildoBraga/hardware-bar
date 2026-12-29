@@ -21,16 +21,7 @@ export async function release(device) {
   if (port.isOpen) await bounded(new Promise(resolve => port.close(resolve)), 800).catch(() => {})
 }
 
-// The CT keeps its own backlight level, which can be too low to read. The
-// Logitech software would normally raise it, so the bridge has to on a Mac.
-export async function light(device, level = 1) {
-  try {
-    await bounded(device.setBrightness(level), 1000)
-    console.log('Display brightness set:', Math.round(level * 100) + '%')
-  } catch (error) {
-    console.warn('Display brightness unavailable:', error.message)
-  }
-}
+const backlight = { win32: 0.8, darwin: 1 }
 
 export async function connect(Device = LoupedeckCTv2) {
   const candidates = (await Device.list({ ignoreWebsocket: true }))
@@ -49,10 +40,11 @@ export async function connect(Device = LoupedeckCTv2) {
     if (!serial || !version) throw Error('No CT identity response')
     console.log('CT connected', path, 'firmware', version)
     // The CT can accept frame writes even with its backlight off.
-    // Initialize the Windows level before the first redraw of each USB session.
-    if (process.platform === 'win32') {
-      const lit = await Promise.race([lightDisplay(device), disconnected])
-      if (lit) console.log('CT brightness acknowledged: 80%')
+    // Set the level once per session, after identification and before drawing.
+    const level = backlight[process.platform]
+    if (level !== undefined) {
+      const lit = await Promise.race([lightDisplay(device, level), disconnected])
+      if (lit) console.log('CT brightness acknowledged:', Math.round(level * 100) + '%')
     }
     return device
   } catch (err) {
@@ -61,11 +53,11 @@ export async function connect(Device = LoupedeckCTv2) {
   }
 }
 
-async function lightDisplay(device) {
+async function lightDisplay(device, level) {
   try {
-    const reply = device.setBrightness(0.8)
+    const reply = device.setBrightness(level)
     if (!reply) throw Error('CT not ready')
-    await bounded(reply, 800)
+    await bounded(reply, process.platform === 'darwin' ? 1000 : 800)
     return true
   } catch (err) {
     // Keep rendering if the firmware does not acknowledge this command.

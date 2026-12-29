@@ -515,7 +515,8 @@ def main() -> int:
         app.setQuitOnLastWindowClosed(False)
         bar = Dashboard(PollWorker(), local_disks())
         single.become_primary(bar.toggle, toggle_only=True)
-        if IS_MACOS and not startup:
+        # Both CT launch modes already requested brightness in start_at_login().
+        if IS_MACOS and not startup and "--ct" not in sys.argv:
             _start_brightness()
     app.aboutToQuit.connect(bar.shutdown)
     if not startup or classic:

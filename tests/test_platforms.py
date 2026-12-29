@@ -126,9 +126,9 @@ class PlatformTests(unittest.TestCase):
                     dashboard.return_value.toggle, toggle_only=True)
                 hidden = "--ct-startup" in args
                 self.assertEqual(dashboard.return_value.show.called, not hidden)
-                self.assertEqual(brightness.called, not hidden)
+                self.assertEqual(brightness.called, not hidden and "--ct" not in args)
 
-        for args in ((), ("--ct-startup",), ("--classic",)):
+        for args in ((), ("--ct",), ("--ct-startup",), ("--classic",)):
             with self.subTest(args=args):
                 launch(*args)
 
