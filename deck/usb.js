@@ -37,9 +37,28 @@ export async function connect(Device = LoupedeckCTv2) {
     const { version, serial } = await bounded(Promise.race([device.getInfo(), disconnected]), 2000)
     if (!serial || !version) throw Error('No CT identity response')
     console.log('CT connected', path, 'firmware', version)
+    // The CT can accept frame writes even with its backlight off.
+    // Initialize the Windows level before the first redraw of each USB session.
+    if (process.platform === 'win32') {
+      const lit = await Promise.race([lightDisplay(device), disconnected])
+      if (lit) console.log('CT brightness acknowledged: 80%')
+    }
     return device
   } catch (err) {
     await release(device)
     throw err
+  }
+}
+
+async function lightDisplay(device) {
+  try {
+    const reply = device.setBrightness(0.8)
+    if (!reply) throw Error('CT not ready')
+    await bounded(reply, 800)
+    return true
+  } catch (err) {
+    // Keep rendering if the firmware does not acknowledge this command.
+    console.warn('CT brightness unavailable:', err.message)
+    return false
   }
 }

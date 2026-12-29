@@ -167,9 +167,14 @@ Run these commands from the project root.
 
 The installer leaves firmware, Logitech profiles and Options+ settings unchanged.
 The bridge retries the USB connection after a disconnect, including when
-the COM number changes. Check `%TEMP%\hardware-bar-ct-session.log`
-for the handshake and display acknowledgments. For foreground diagnostics with
-the bridge stopped, run `node deck/main.js --trace`. Run `npm --prefix deck test`
+the COM number changes. On Windows the bridge requests 80% CT brightness
+before the first redraw on each connection. The top-left dial still controls
+the PC monitor.
+
+Check `%TEMP%\hardware-bar-ct-session.log` for the handshake, brightness
+and display acknowledgments. These confirm command delivery. Check the
+screen itself to verify the backlight. For foreground diagnostics with the
+bridge stopped, run `node deck/main.js --trace`. Run `npm --prefix deck test`
 for offline tests.
 
 ### CT quick reference
