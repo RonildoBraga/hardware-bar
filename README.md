@@ -77,6 +77,17 @@ command again, to show or hide it. Right-click the chip for the menu. The panel 
 pinned. Unpin it to have it hide when you click another app. The shortcuts use ⌘ in place of
 Ctrl. Add `--classic` for the original single-line bar.
 
+### Start at login on macOS
+
+```
+./scripts/install/install-bar-autostart.sh                   # turn on (no sudo)
+./scripts/install/install-bar-autostart.sh --uninstall       # turn off
+```
+
+This adds a LaunchAgent that opens the bar at your next login. A bar that is already
+running is left alone, and **Exit** closes the bar until you next log in. Run the installer
+again if you move the project folder.
+
 ## Power & clocks on macOS (optional, needs sudo once)
 
 macOS gates package power and live clock speeds behind root (`powermetrics`). Rather than run
@@ -874,6 +885,7 @@ hardware-bar/  (cloned as mac-bar/ on macOS)
 │   └── install/                               one-time installers
 │       ├── register-lhm-task.bat / .ps1       admin on-demand task for LHM (Windows)
 │       ├── install-powermetrics-daemon.sh     LaunchDaemon for GPU%/power (macOS)
+│       ├── install-bar-autostart.sh           LaunchAgent that opens the bar at login (macOS)
 │       ├── build-ct-frameview.ps1             local Windows Gaming Mode DLL
 │       ├── install-ct-autostart.ps1            per-user tray dashboard and direct CT startup
 │       ├── install-bar-autostart.bat / .ps1   user Startup shortcut for the bar (legacy)
