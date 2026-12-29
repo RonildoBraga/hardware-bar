@@ -1,22 +1,21 @@
 import { spawn } from 'node:child_process'
 import { createWriteStream, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { Console } from 'node:console'
-import { createServer } from 'node:net'
-import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { connect, bounded, release } from './usb.js'
+import { connect, bounded, light, release } from './usb.js'
 import { Controls } from './controls.js'
 import { keys, Pages, reading, drawPanel, drawSide, drawWheel, drawGuide, buttonColor, chartSample } from './layout.js'
 import { manageCharts, openCharts } from './charts.js'
 import { Tiler } from './tiling.js'
 import { Gaming } from './gaming.js'
-import { FanLink } from './fan-link.js'
+import { FanLink, readOnlyFan } from './fan-link.js'
+import { claim, mac, pipePath, pythonPath } from './platform.js'
 import { readSample, writeStatus } from './bridge-files.js'
 
 const root = resolve(import.meta.dirname, '..')
-const python = join(root, '.venv', 'Scripts', 'python.exe')
+const python = pythonPath(root)
 const sampleFile = join(tmpdir(), 'hardware-bar-sample.json')
 const stopFile = join(tmpdir(), 'hardware-bar-ct.stop')
 const started = Date.now()
@@ -26,14 +25,8 @@ if (process.argv.includes('--stop')) {
 }
 // A delayed login launch can overlap a manual start. Claim the single CT
 // before truncating the session log or opening the port.
-const instance = createServer(socket => socket.destroy())
-try {
-  instance.listen('\\\\.\\pipe\\hardware-bar-ct-bridge')
-  await once(instance, 'listening')
-} catch (error) {
-  if (error.code === 'EADDRINUSE') process.exit(0)
-  throw error
-}
+const instance = await claim(pipePath('hardware-bar-ct-bridge'))
+if (!instance) process.exit(0)
 instance.unref()
 if (process.argv.includes('--log')) {
   const stream = createWriteStream(join(tmpdir(), 'hardware-bar-ct-session.log'))
@@ -41,18 +34,22 @@ if (process.argv.includes('--log')) {
   process.on('uncaughtExceptionMonitor', e => console.error(e))
 }
 
-// Keep a single worker for low-latency Windows shortcuts and volume changes.
+// Keep a single worker for low-latency shortcuts and volume changes.
 // A lost connection never replays a queued keypress.
 let worker
 function sendInput(args) {
   if (!worker || worker.exitCode !== null || !worker.stdin.writable) {
-    const child = spawn(python, ['-u', '-m', 'deck.input_worker'], {
+    const child = spawn(python, ['-u', '-m', mac ? 'deck.mac_input' : 'deck.input_worker'], {
       cwd: root, windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'],
     })
     child.on('error', e => console.error('Input worker:', e.message))
     child.stdin.on('error', e => console.error('Input pipe:', e.message))
     child.stdout.on('data', data => {
       if (data.toString().includes('skipped')) console.warn('Input skipped')
+      if (data.toString().includes('denied')) {
+        console.warn('Input blocked: allow Accessibility in System Settings')
+        showError('ALLOW ACCESS')
+      }
     })
     worker = child
   }
@@ -116,9 +113,17 @@ function status(state) {
     fanPending: controls.cooling.choice?.mode, fanEditing: controls.cooling.editing, time: Date.now() })
 }
 const controls = new Controls(run)
-const fan = new FanLink()
+const fan = mac ? readOnlyFan : new FanLink()
 const gaming = new Gaming(python, root)
 let tile, tileError, clearError
+function showError(error) {
+  clearTimeout(clearError)
+  tileError = error
+  if (error) {
+    clearError = setTimeout(() => { tileError = undefined }, 2500)
+    clearError.unref()
+  }
+}
 const tiler = new Tiler(python, root, (next, error) => {
   if (!!next !== !!tile) {
     console.log(next ? 'Tiling enabled: ' + next.layout : 'Tiling ended')
@@ -126,13 +131,8 @@ const tiler = new Tiler(python, root, (next, error) => {
     pages.setTiling(!!next)
   }
   tile = next
-  clearTimeout(clearError)
-  tileError = error
-  if (error) {
-    console.warn('Tiling:', error)
-    clearError = setTimeout(() => { tileError = undefined }, 2500)
-    clearError.unref()
-  }
+  if (error) console.warn('Tiling:', error)
+  showError(error)
 })
 
 function stopRequested() {
@@ -194,7 +194,7 @@ async function session(device) {
     const regions = [
       controls.guide ? ['center', ['guide', sample.nightlight_on, sample.volume_muted, tile?.solo,
         sample.fan.mode, sample.fan.message], drawGuide(page, sample)]
-        : ['center', preview || page.name === 'Cooling' ? [page.name, refresh, open, pages.detail] : [pages.detail, keys(sample, page).map(([label, value]) => {
+        : ['center', preview || page.tiles.some(t => t.action.startsWith('cool-')) ? [page.name, refresh, open, pages.detail] : [pages.detail, keys(sample, page).map(([label, value]) => {
           // Core loads and longer frame history only change the detail view.
           return [label, !pages.detail && value?.readings ? value.readings : value]
         }), tile?.layout, tile?.floating],
@@ -248,10 +248,11 @@ while (!stopRequested()) {
   try {
     await status('Connecting')
     device = await connect()
+    if (mac) await light(device)
     await session(device)
   } catch (error) {
     console.error(error.message || error)
-    errorState = /denied/i.test(error.message) ? 'Port busy' : 'Reconnecting'
+    errorState = /denied|busy|lock port/i.test(error.message) ? 'Port busy' : 'Reconnecting'
   } finally {
     fan.close()
     controls.disconnect()

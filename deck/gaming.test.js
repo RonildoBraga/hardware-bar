@@ -4,6 +4,7 @@ import { createCanvas } from 'canvas'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { Controls } from './controls.js'
 import { Gaming } from './gaming.js'
+import { mac } from './platform.js'
 import { gameCard, performanceColor } from './game-cards.js'
 import catalog from './catalog.json' with { type: 'json' }
 import { Pages, keys, buttonColor, drawPanel, drawWheel } from './layout.js'
@@ -66,10 +67,10 @@ test('the Gaming wheel controls volume and mute, and Desktop opens the clipboard
   assert.deepEqual(sent,[['audio','--vol','4'],['audio','--mute'],['shortcut','clipboard']])
 })
 
-test('unavailable frames never turn into zeroes or stale FPS, power peaks reset', () => {
+test('unavailable frames never turn into zeroes or stale FPS, power peaks reset', { skip: mac }, () => {
   const pages = new Pages()
   pages.jump('Gaming')
-  const g = new Gaming()
+  const g = new Gaming('', '', true)
   g.start = () => {}
   g.setActive(true)
   g.data = sample.game
@@ -87,7 +88,7 @@ test('unavailable frames never turn into zeroes or stale FPS, power peaks reset'
   assert.equal(g.snapshot({gpu_power_w:50}).peaks.gpu,50)
 })
 
-test('FPS reset is confined to its labeled square, and other taps still return', () => {
+test('FPS reset is confined to its labeled square, and other taps still return', { skip: mac }, () => {
   const pages = new Pages(), sent = []
   const controls = new Controls(args => sent.push(args))
   const tap = key => controls.touch(pages, {target:{screen:'center',key}})
@@ -109,7 +110,7 @@ test('FPS reset is confined to its labeled square, and other taps still return',
 })
 
 test('reset drops queued readings, waits for fresh power readings and keeps the worker', () => {
-  const g = new Gaming()
+  const g = new Gaming('', '', true)
   const writes = []
   g.start = () => {}
   g.setActive(true)

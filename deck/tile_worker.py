@@ -44,6 +44,15 @@ def run(desktop, commands, report):
 
 
 if __name__ == "__main__":
-    from .window_api import Desktop
+    def report(state):
+        print(json.dumps(state), flush=True)
 
-    run(Desktop(), sys.stdin, lambda state: print(json.dumps(state), flush=True))
+    if sys.platform == "darwin":
+        from .mac_windows import Desktop, trusted
+        if not trusted(prompt=True):
+            report({"error": "ALLOW ACCESS"})
+            sys.exit()
+    else:
+        from .window_api import Desktop
+
+    run(Desktop(), sys.stdin, report)

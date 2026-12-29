@@ -1,10 +1,14 @@
 import { createConnection } from 'node:net'
 import { profiles } from './cooling.js'
+import { pipePath } from './platform.js'
 
 // A byte selects a mode or a single five-point step. No raw level or sensor ID
 // crosses the bridge. Never queue a write across a disconnect or late reply.
-const pipe = '\\\\.\\pipe\\hardware-bar-case-v2'
+const pipe = pipePath('hardware-bar-case-v2')
 const codes = new Map([['Auto','A'],['Quiet','Q'],['Balanced','B'],['Boost','X'],['Manual','M']])
+// macOS manages its own fans. The page keeps the readings without a control link.
+export const readOnlyFan = { state: { mode: 'Auto', message: 'Read only' },
+  tick() {}, close() {}, select() {}, adjust() {} }
 const offline = { mode: 'Auto', message: 'Link offline' }
 
 // Optional host timings stay out of the wheel's repaint signature. Older

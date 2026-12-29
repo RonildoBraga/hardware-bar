@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { connect } from './usb.js'
+import { LoupedeckCTv2 } from 'loupedeck'
+import { connect, light } from './usb.js'
 
 const ct = { vendorId: 0x2ec2, productId: 7, path: 'COM9' }
 const windowsOnly = { skip: process.platform !== 'win32' }
@@ -87,4 +88,14 @@ test('a busy port reports the driver error immediately and retries on a later at
   await assert.rejects(connect(Busy), /Access denied/)
   assert.equal(attempts, 1)
   assert.ok(await connect(Busy) instanceof Busy)
+})
+
+test('display brightness uses the firmware scale and a refusal is not fatal', async () => {
+  const device = new LoupedeckCTv2({ autoConnect: false })
+  const sent = []
+  device.send = async (command, data) => { sent.push([command, ...data]) }
+  await light(device)
+  assert.deepEqual(sent, [[0x09, 10]])
+  device.send = async () => { throw Error('refused') }
+  await light(device)
 })

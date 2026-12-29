@@ -99,23 +99,48 @@ class PlatformTests(unittest.TestCase):
                          ["P2", "T500", "BX500-1", "BX500-2"])
         self.assertEqual(charts.METRICS["cpu"].y_range, (0, 200))
 
-    @unittest.skipUnless(IS_MACOS, "Apple Silicon bar")
-    def test_mac_opens_floating_bar_without_windows_startup(self):
-        with (patch.object(sys, "argv", ["bar", "--ct-startup"]),
-              patch.object(__main__, "setup_logging", return_value=(Mock(), None)),
-              patch.object(main, "QApplication"),
-              patch.object(main, "SingleInstance") as single,
-              patch("bar.deck.start_at_login") as start,
-              patch("bar.macwin.accessory_mode") as accessory,
-              patch("bar.macwin.float_on_all_spaces") as floating,
-              patch.object(main, "Bar") as bar):
-            single.return_value.signal_existing.return_value = False
-            __main__.launch()
-            start.assert_not_called()
-            accessory.assert_called_once()
-            bar.return_value.show.assert_called_once()
-            floating.assert_called_once_with(bar.return_value)
-            self.assertIsNone(main.PollWorker()._profiles)
+    @unittest.skipUnless(IS_MACOS, "Mac dashboard")
+    def test_mac_opens_dashboard_and_keeps_classic_bar(self):
+        def launch(*args):
+            with (patch.object(sys, "argv", ["bar", *args]),
+                  patch.object(main, "QApplication"),
+                  patch.object(main, "SingleInstance") as single,
+                  patch.object(main, "PollWorker") as worker,
+                  patch.object(main, "local_disks") as disks,
+                  patch.object(main, "_start_brightness") as brightness,
+                  patch("bar.macwin.accessory_mode") as accessory,
+                  patch("bar.macwin.float_on_all_spaces") as floating,
+                  patch.object(main, "Bar") as bar,
+                  patch("bar.dashboard.Dashboard") as dashboard):
+                single.return_value.signal_existing.return_value = False
+                main.main()
+                accessory.assert_called_once()
+                if "--classic" in args:
+                    dashboard.assert_not_called()
+                    bar.return_value.show.assert_called_once()
+                    floating.assert_called_once_with(bar.return_value)
+                    return
+                bar.assert_not_called()
+                dashboard.assert_called_once_with(worker.return_value, disks.return_value)
+                single.return_value.become_primary.assert_called_once_with(
+                    dashboard.return_value.toggle, toggle_only=True)
+                hidden = "--ct-startup" in args
+                self.assertEqual(dashboard.return_value.show.called, not hidden)
+                self.assertEqual(brightness.called, not hidden)
+
+        for args in ((), ("--ct-startup",), ("--classic",)):
+            with self.subTest(args=args):
+                launch(*args)
+
+    @unittest.skipUnless(IS_MACOS, "Mac bridge launch")
+    def test_mac_starts_the_ct_bridge_only_when_asked(self):
+        for args, calls in ((["bar"], 0), (["bar", "--ct-startup"], 1), (["bar", "--ct"], 1)):
+            with (self.subTest(args=args), patch.object(sys, "argv", args),
+                  patch.object(__main__, "setup_logging", return_value=(Mock(), None)),
+                  patch.object(main, "main", return_value=0),
+                  patch("bar.deck.start_at_login") as start):
+                self.assertEqual(__main__.launch(), 0)
+                self.assertEqual(start.call_count, calls)
 
     @unittest.skipUnless(IS_MACOS, "Native Mac object bridge")
     def test_mac_window_bridge_wraps_native_object_pointer(self):
@@ -145,17 +170,31 @@ class PlatformTests(unittest.TestCase):
         from bar import _mac
 
         with (patch.object(_mac, "_make_thermal_reader") as thermal,
-              patch.object(_mac, "_make_fan_reader", return_value=None)):
+              patch.object(_mac, "_make_gpu_temp_reader") as gpu_temp,
+              patch.object(_mac, "_make_fan_reader") as fans):
             backend = sensors.make_backend()
         self.assertIsInstance(backend, _mac.MacBackend)
         thermal.return_value.read.return_value = {"cpu_temp_c": 55, "ssd_temp_c": 36}
+        gpu_temp.return_value.read.return_value = 50.4
+        fans.return_value.read_rpms.return_value = [1500, 0]
+        fans.return_value.percent.side_effect = [25, None]
+        gpu = {"PerformanceStatistics": {"Device Utilization %": 13,
+                                         "In use system memory": 2 * 1024**3}}
         sample = Sample()
-        with patch.object(backend, "_read_pm", return_value=None):
+        busy = [{"disk0": Mock(read_time=100, write_time=0)},
+                {"disk0": Mock(read_time=300, write_time=50)}]
+        with (patch.object(backend, "_read_pm", return_value=None),
+              patch.object(_mac, "_ioreg", return_value=[gpu]),
+              patch.object(_mac.psutil, "disk_io_counters", side_effect=busy),
+              patch.object(_mac.time, "monotonic", side_effect=[10, 11])):
+            backend.populate(Sample())
+            fans.return_value.percent.side_effect = [25, None]
             backend.populate(sample)
         self.assertEqual(sample.cpu_temp_c, 55)
-        self.assertIsNone(sample.gpu_pct)
-        self.assertNotIn("GPU", main.render(sample))
+        self.assertEqual((sample.gpu_pct, sample.gpu_temp_c, sample.gpu_vram_used_gb), (13, 50.4, 2))
+        self.assertEqual(sample.case_fan_pcts, {0: 25})
+        self.assertAlmostEqual(sample.disks[0].activity_pct, 25)
+        self.assertIsNone(sample.cpu_power_w)
         self.assertEqual(charts.METRICS["cpu"].y_range, (0, 100))
-        self.assertNotIn("gpu-temp", charts.METRICS)
-        self.assertNotIn("disk", charts.METRICS)
+        self.assertAlmostEqual(charts.METRICS["disk"].series[0][2](sample), 25)
         self.assertEqual(charts.METRICS["disk-temps"].series[0][2](sample), 36)

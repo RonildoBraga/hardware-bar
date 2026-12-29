@@ -17,7 +17,7 @@ export class CoolingWheel {
   }
 
   get selected() { return this.choice?.mode ?? this.fan?.mode }
-  get offline() { return !this.fan || this.fan.message === 'Link offline' }
+  get offline() { return !this.fan || ['Link offline','Read only'].includes(this.fan.message) }
 
   update(page, fan, now = performance.now()) {
     const changed = fan?.mode !== this.fan?.mode || fan?.message !== this.fan?.message
@@ -94,6 +94,9 @@ export function coolingSample(s) {
     'cool-pump': live.aio_rpm,
     'cool-gpu1': live.gpu_fan_rpms?.[1],
     'cool-gpu2': live.gpu_fan_rpms?.[2],
+    'cool-fan2': live.case_fans?.[1]?.[1],
+    'cool-ssd': live.disks?.[0]?.temp_c,
+    'cool-power': live.cpu_power_w,
   }
 }
 
@@ -106,13 +109,18 @@ export function coolingCard(id, s, metrics, history) {
     'cool-pump': live.aio_pct,
     'cool-gpu1': live.gpu_fan_pcts?.[1],
     'cool-gpu2': live.gpu_fan_pcts?.[2],
+    'cool-fan2': live.case_fan_pcts?.[live.case_fans?.[1]?.[0]],
+    'cool-ssd': live.disks?.[0]?.activity_pct,
+    'cool-power': live.gpu_power_w,
   }
-  const fan = id !== 'cool-cpu' && id !== 'cool-gpu'
-  const format = n => Number.isFinite(n) ? Math.round(n) + (fan ? ' rpm' : '°C') : '—'
-  const level = Number.isFinite(levels[id]) ? Math.round(levels[id]) + '%' : '—'
+  const power = id === 'cool-power'
+  const fan = !power && !['cool-cpu','cool-gpu','cool-ssd'].includes(id)
+  const unit = power ? ' W' : fan ? ' rpm' : '°C'
+  const format = n => Number.isFinite(n) ? Math.round(n) + unit : '—'
+  const level = Number.isFinite(levels[id]) ? Math.round(levels[id]) + (power ? ' W' : '%') : '—'
   const pump = id === 'cool-pump'
   const alert = pump && Number.isFinite(levels[id]) && (levels[id] < 80 || levels[id] > 100)
-  const label = fan ? 'Level' : 'Load'
+  const label = power ? 'GPU' : fan ? 'Level' : id === 'cool-ssd' ? 'Busy' : 'Load'
   const value = format(metrics[id])
   const samples = history.map(row => row[id]).filter(Number.isFinite)
   return {

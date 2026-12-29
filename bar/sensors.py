@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 
 from _common import IS_MACOS, IS_WINDOWS
-from .model import Sample
+from .model import DISKS, DiskSpec, Sample
 
 log = logging.getLogger("bar")
 
@@ -26,6 +26,14 @@ class _NullBackend:
         except Exception:
             pass
         s.disks = []
+
+
+def local_disks() -> list[DiskSpec]:
+    """Drives to list on the dashboard's Storage page."""
+    if IS_MACOS:
+        from ._mac import internal_disks
+        return internal_disks()
+    return DISKS
 
 
 def make_backend():

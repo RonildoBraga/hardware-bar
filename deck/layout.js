@@ -2,10 +2,26 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Image } from 'canvas'
 import catalog from './catalog.json' with { type: 'json' }
-import configDefaults from './defaults.json' with { type: 'json' }
+import shipped from './defaults.json' with { type: 'json' }
+import macKeys from './mac.json' with { type: 'json' }
+import { mac } from './platform.js'
 import { driveLetter, rate, statusCard } from './status.js'
 import { gameCard, performanceColor } from './game-cards.js'
 import { coolingCard, coolingSample } from './cooling.js'
+
+// A Mac has no case fan, pump or graphics card fans to show, and FrameView is
+// Windows only. Fill those squares with readings that exist and keep the rest.
+export function macLayout(config) {
+  const tiles = {
+    Cooling: [{ action: 'cool-cpu' }, { action: 'cool-gpu' }, { action: 'cool-case', label: 'FAN 1' },
+      { action: 'cool-fan2' }, { action: 'cool-ssd' }, { action: 'cool-power' }],
+    Gaming: [{ action: 'game-gpu' }, { action: 'game-cpu' }, { action: 'game-memory' },
+      { action: 'game-power' }, { action: 'status-network' }, { action: 'cool-case', label: 'FAN 1' }],
+  }
+  return { ...config, pages: config.pages.map(page => tiles[page.name]
+    ? { ...page, tiles: tiles[page.name].map(tile => ({ ...tile, span: 2 })) } : page) }
+}
+const configDefaults = mac ? macLayout(shipped) : shipped
 
 // The physical layout stays fixed unless a profile explicitly overrides it.
 function bindings(config) {
@@ -28,6 +44,7 @@ const tileActions = {
   ...Object.fromEntries([...layouts, 'up', 'down', 'left', 'right'].map(key => [key, [key.toUpperCase()]])),
 }
 const actions = { ...catalog.actions }
+if (mac) for (const [name, keys] of Object.entries(macKeys)) actions[name] = { ...actions[name], keys }
 for (const [name, [label, color = 'blue', icon]] of Object.entries(tileActions))
   actions['tile-' + name] = { label, color, icon, tile: name }
 
@@ -248,7 +265,7 @@ function text(c, label, x, y, size, color, width = 80, align = 'center') {
   c.fillStyle = color
   c.textAlign = align
   c.textBaseline = 'middle'
-  c.font = 'bold ' + size + 'px "Segoe UI"'
+  c.font = 'bold ' + size + 'px "' + (mac ? 'Helvetica Neue' : 'Segoe UI') + '"'
   c.fillText(label, x, y, width)
 }
 
@@ -380,7 +397,7 @@ function drawDetail(c, [label, card, color, , name], id, chart, open) {
     c.fill()
     const ink = active ? colors.mint : color
     glyph(c, 'chart-no-axes-combined', ink, 225, 31, 26)
-    text(c, active ? 'CLOSE' : 'PC CHART', 225, 62, 13, ink, safeWidth)
+    text(c, active ? 'CLOSE' : mac ? 'CHART' : 'PC CHART', 225, 62, 13, ink, safeWidth)
   } else glyph(c, 'corner-up-left', '#c4d4e5', 225, 45, 26)
   text(c, 'Back', 315, 45, 18, '#c4d4e5', safeWidth)
   if (card.memory) {
@@ -548,7 +565,7 @@ export function drawPanel(s, page = defaults.pages[0], history = [], open = [], 
       }
       if (span === 2) {
         glyph(c, name, color, x + 45, y + 45, 38)
-        const shortcut = actions[action].keys?.replaceAll('+', ' + ')
+        const shortcut = actions[action].keys?.replace(/^@.*/, '').replaceAll('+', ' + ')
         const lines = label.length > 10 && label.includes(' ') ? label.split(' ', 2) : [label]
         const mid = y + (shortcut ? 33 : 45)
         lines.forEach((line, j) => text(c, line, x + 135, mid + (j - (lines.length-1)/2)*18, 16, '#f5f8ff', safeWidth))
@@ -617,6 +634,13 @@ export function drawSide(left, s, page = defaults.pages[0], index = 0) {
 
 function drawCoolingWheel(c, s) {
   const { mode = 'Auto', target, seconds, manual, message = 'Link offline' } = s.fan ?? {}
+  if (message === 'Read only') {
+    text(c, 'FANS', 120, 62, 17, colors.blue, 150)
+    text(c, fmt(s.case_fans?.[0]?.[1], ''), 120, 103, 46, '#ffffff', 166)
+    text(c, 'rpm', 120, 140, 16, colors.blue, 150)
+    text(c, 'Set by macOS', 120, 176, 15, '#c4d4e5', 146)
+    return
+  }
   const selected = s.fanPending || mode
   const pending = !!s.fanPending
   const editing = s.fanEditing && selected === 'Manual'
@@ -662,7 +686,7 @@ export function drawWheel(s, page = defaults.pages[0], index = 0, count = 1) {
     c.lineWidth = 11
     c.lineCap = 'round'
     if (page.name === 'Cooling') return drawCoolingWheel(c,s)
-    const game = page.name === 'Gaming' && !s.volumePeek ? s.game ?? {} : undefined
+    const game = page.name === 'Gaming' && !s.volumePeek && s.game?.state !== 'unsupported' ? s.game ?? {} : undefined
     const [name, n, color] = game
       ? ['FPS', game.fps, performanceColor(game.fps, game.target)]
       : reading(page.turns.knobCT, s, index)
@@ -713,7 +737,7 @@ export function buttonColor(id, page, s) {
   if (action === 'tile-solo' && s.tile?.solo) return colors.gold
   const target = pageTarget(action)
   if (target === 'Cooling' && target !== page.name && s.fan) {
-    if (!['Auto', 'Active', 'Starting'].includes(s.fan.message)) return colors.rose
+    if (!['Auto', 'Active', 'Starting', 'Read only'].includes(s.fan.message)) return colors.rose
     if (s.fan.mode !== 'Auto') return colors.mint
   }
   if (target) return target === page.name ? '#ffffff' : '#206099'

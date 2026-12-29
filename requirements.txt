@@ -17,3 +17,6 @@ comtypes>=1.2        ; sys_platform == "win32"
 # tools (osascript, m1ddc, brightness, nightlight, SwitchAudioSource) — see README.
 pyobjc-core>=10            ; sys_platform == "darwin"
 pyobjc-framework-Cocoa>=10 ; sys_platform == "darwin"
+# Loupedeck CT shortcuts, scrolling and window control
+pyobjc-framework-Quartz>=10 ; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices>=10 ; sys_platform == "darwin"

@@ -1,4 +1,4 @@
-"""Hardware monitor with a Windows tray dashboard and a compact floating bar.
+"""Hardware monitor with a tray dashboard and a compact floating bar (--classic).
 
 The shared poller reads memory, network, brightness and audio. Sensor backends
 provide Windows PDH, NVML, NVMe and LibreHardwareMonitor data or Apple Silicon
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import socket
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -44,7 +45,7 @@ from bar.model import (  # noqa: F401
     _parse_lhm,
     _parse_lhm_value,
 )
-from bar.sensors import make_backend
+from bar.sensors import local_disks, make_backend
 
 REFRESH_MS = 1000
 CONFIG_FILE = Path(__file__).resolve().parent.parent / "config.local.json"
@@ -74,12 +75,22 @@ COLOR_DEFAULT = "#e6e6e6"
 # -------- polling --------------------------------------------------------
 
 
+def _net_totals() -> tuple[int, int]:
+    """Bytes received and sent. macOS counts traffic within the Mac too; skip it."""
+    if IS_MACOS:
+        nics = [n for name, n in psutil.net_io_counters(pernic=True).items()
+                if not name.startswith("lo")]
+        return sum(n.bytes_recv for n in nics), sum(n.bytes_sent for n in nics)
+    total = psutil.net_io_counters()
+    return total.bytes_recv, total.bytes_sent
+
+
 class Poller:
     def __init__(self) -> None:
         # Created on the worker thread (see PollWorker.start) so backend init
         # — PDH/NVML on Windows — happens off the GUI thread.
         self._backend = make_backend()
-        self._last_net = psutil.net_io_counters()
+        self._last_net = _net_totals()
         self._last_net_t = time.monotonic()
 
     def sample(self) -> Sample:
@@ -88,9 +99,10 @@ class Poller:
         # Platform hardware: cpu%, gpu, cpu temp/power, fans, disks.
         self._backend.populate(s)
 
-        # cpu clock (psutil; None on Apple Silicon) -> GHz. Don't clobber a
-        # value a backend may already have supplied (e.g. macOS powermetrics).
-        if s.cpu_clock_ghz is None:
+        # cpu clock -> GHz. Don't clobber a value a backend may already have
+        # supplied. On macOS psutil only knows the chip's maximum, which would
+        # look like a live reading, so leave it to powermetrics there.
+        if s.cpu_clock_ghz is None and not IS_MACOS:
             try:
                 freq = psutil.cpu_freq()
                 if freq and freq.current:
@@ -109,10 +121,10 @@ class Poller:
         # network rates
         try:
             now = time.monotonic()
-            cur = psutil.net_io_counters()
+            cur = _net_totals()
             dt = max(now - self._last_net_t, 1e-6)
-            s.net_down_mbps = (cur.bytes_recv - self._last_net.bytes_recv) / dt / 1024**2
-            s.net_up_mbps = (cur.bytes_sent - self._last_net.bytes_sent) / dt / 1024**2
+            s.net_down_mbps = (cur[0] - self._last_net[0]) / dt / 1024**2
+            s.net_up_mbps = (cur[1] - self._last_net[1]) / dt / 1024**2
             self._last_net, self._last_net_t = cur, now
         except Exception:
             pass
@@ -320,7 +332,7 @@ class PollWorker(QObject):
         super().__init__()
         self._poller: Poller | None = None
         self._profiles = None
-        if IS_WINDOWS:
+        if IS_WINDOWS or IS_MACOS:
             from bar.deck import Profiles
             self._profiles = Profiles()
         self._timer: QTimer | None = None
@@ -470,6 +482,18 @@ class Bar(QWidget):
             self._pin_top_right()
 
 
+def _start_brightness() -> None:
+    """Have the brightness client start its daemon, so the Display card has a reading."""
+    try:
+        subprocess.Popen(
+            [sys.executable, "-m", "brightness.client", "--cmd", "status"],
+            cwd=CONFIG_FILE.parent, stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        log.exception("could not start the brightness daemon")
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     if IS_MACOS:
@@ -477,24 +501,26 @@ def main() -> int:
         accessory_mode()  # no Dock icon; don't deactivate the widget on focus loss
 
     single = SingleInstance("hardware-bar", log)
-    startup = IS_WINDOWS and "--ct-startup" in sys.argv
+    startup = "--ct-startup" in sys.argv
     # A repeated sign-in launch must leave the existing panel alone.
     if single.signal_existing(b"ping" if startup else b"close"):
         return 0
 
-    classic = not IS_WINDOWS or "--classic" in sys.argv
+    classic = "--classic" in sys.argv or not (IS_WINDOWS or IS_MACOS)
     if classic:
         bar = Bar()
         single.become_primary(bar.close)
     else:
         from bar.dashboard import Dashboard
         app.setQuitOnLastWindowClosed(False)
-        bar = Dashboard(PollWorker(), DISKS)
+        bar = Dashboard(PollWorker(), local_disks())
         single.become_primary(bar.toggle, toggle_only=True)
+        if IS_MACOS and not startup:
+            _start_brightness()
     app.aboutToQuit.connect(bar.shutdown)
     if not startup or classic:
         bar.show()
-    if IS_MACOS:
+    if IS_MACOS and classic:
         from bar.macwin import float_on_all_spaces
         float_on_all_spaces(bar)  # status level, visible across Spaces
     return app.exec()

@@ -43,6 +43,17 @@ def accessory_mode() -> bool:
         return False
 
 
+def activate() -> bool:
+    """Bring this background app forward so its window can take the keyboard."""
+    try:
+        from AppKit import NSApplication
+        NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+        return True
+    except Exception as e:  # pragma: no cover - depends on PyObjC presence
+        log.debug("activate unavailable: %s", e)
+        return False
+
+
 def float_on_all_spaces(widget) -> bool:
     """Raise the widget's NSWindow to status level on all Spaces. True if applied."""
     try:

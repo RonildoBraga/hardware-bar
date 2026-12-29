@@ -21,6 +21,17 @@ export async function release(device) {
   if (port.isOpen) await bounded(new Promise(resolve => port.close(resolve)), 800).catch(() => {})
 }
 
+// The CT keeps its own backlight level, which can be too low to read. The
+// Logitech software would normally raise it, so the bridge has to on a Mac.
+export async function light(device, level = 1) {
+  try {
+    await bounded(device.setBrightness(level), 1000)
+    console.log('Display brightness set:', Math.round(level * 100) + '%')
+  } catch (error) {
+    console.warn('Display brightness unavailable:', error.message)
+  }
+}
+
 export async function connect(Device = LoupedeckCTv2) {
   const candidates = (await Device.list({ ignoreWebsocket: true }))
     .filter(p => p.vendorId === 0x2ec2 && p.productId === 7)

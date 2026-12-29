@@ -1,10 +1,9 @@
 # hardware-bar
 
 Hardware Bar displays live hardware readings on Windows and Apple Silicon Macs.
-Windows starts with a tray dashboard and supports direct USB control of the
-Loupedeck CT. macOS starts with a floating bar and supports Loupedeck commands
-through shell scripts. Both platforms include live charts, display brightness,
-audio and blue-light controls.
+Both start with the same dashboard, opened from the Windows tray or the macOS
+menu bar, and both drive the Loupedeck CT directly over USB. Both platforms include live charts,
+display brightness, audio and blue-light controls.
 
 The current stable milestone is [`ct-stable-v3`](#restore-the-stable-ct-setup).
 The [CT quick guide](output/pdf/Loupedeck%20CT%20-%20Quick%20Guide.pdf)
@@ -22,7 +21,10 @@ covers the four pages, charts, shortcuts and tiling controls.
 | Built-in display brightness       | n/a                                       | DisplayServices (private framework, ctypes — no install) |
 | CPU/SSD temperature               | LibreHardwareMonitor and Windows NVMe sensors | IOKit IOHID sensors (ctypes — **no sudo**)             |
 | Fan RPM                           | LibreHardwareMonitor HTTP                 | AppleSMC IOConnect (ctypes — **no sudo**)              |
-| GPU load · CPU/GPU power          | pynvml + LibreHardwareMonitor             | `powermetrics` privileged daemon (one-time sudo install) |
+| GPU load · graphics memory        | pynvml                                    | `ioreg` (**no sudo**), memory shared with the CPU      |
+| GPU temperature                   | pynvml                                    | AppleSMC, median of undocumented GPU sensors (**no sudo**) |
+| Disk activity                     | LibreHardwareMonitor and Windows NVMe sensors | psutil, share of time the SSD is busy              |
+| CPU/GPU power · macOS clocks      | pynvml + LibreHardwareMonitor             | `powermetrics` privileged daemon (one-time sudo install) |
 | Smart plugs (Meross) · LAN scan   | cloud / mDNS+SSDP (cross-platform)        | same                                                   |
 
 The architecture: each capability module exposes a stable public API and dispatches to a
@@ -60,9 +62,9 @@ brew install switchaudio-osx        # audio output-device cycling
 brew install smudge/smudge/nightlight   # Night Shift toggle
 ```
 
-Built-in-display brightness, CPU/SSD temperature, and fan RPM need **no** install —
-they're read directly via system frameworks. GPU load and CPU/GPU power need the
-optional privileged sampler (see *GPU load & power on macOS* below).
+Built-in-display brightness, temperatures, GPU load, and fan RPM need **no** install —
+they're read directly from the system. CPU/GPU power and clocks need the
+optional privileged sampler (see *Power & clocks on macOS* below).
 
 Run it:
 
@@ -70,9 +72,14 @@ Run it:
 .venv/bin/python -m bar          # or: scripts/launchers/mac/run.command
 ```
 
-## GPU load & power on macOS (optional, needs sudo once)
+This opens the same dashboard as on Windows. Click the chip in the menu bar, or run the
+command again, to show or hide it. Right-click the chip for the menu. The panel starts out
+pinned. Unpin it to have it hide when you click another app. The shortcuts use ⌘ in place of
+Ctrl. Add `--classic` for the original single-line bar.
 
-macOS gates GPU activity and package power behind root (`powermetrics`). Rather than run
+## Power & clocks on macOS (optional, needs sudo once)
+
+macOS gates package power and live clock speeds behind root (`powermetrics`). Rather than run
 the GUI as root, a tiny stdlib-only sampler runs as root via a LaunchDaemon and writes
 samples to `/tmp/hardware-bar-powermetrics.json`, which the user-level bar reads — the
 same privileged-service pattern LibreHardwareMonitor uses on Windows.
@@ -95,27 +102,51 @@ sudo /usr/bin/python3 macos/powermetrics_daemon.py --dump    # inspect raw power
 ```
 
 The plist key names powermetrics uses for GPU residency/power vary across macOS releases;
-the parser (`macos/powermetrics_daemon.py`) searches the common locations. If GPU%/power
-stay `--` after install, run `--dump` and adjust `parse_sample()` to match your build.
+the parser (`macos/powermetrics_daemon.py`) searches the common locations. If power or clocks
+stay blank after install, run `--dump` and adjust `parse_sample()` to match your build.
 
-## macOS Loupedeck wiring
+## Direct USB control for Loupedeck CT on macOS
 
-Point each Loupedeck command at the venv Python with the module form, working dir =
-project root — same model as Windows, different paths:
+The same bridge that drives the CT on Windows runs on the Mac, so the Loupedeck
+app isn't needed. It draws the same four pages, side displays and wheel. It needs
+Node 20 or newer. Install it once after the Python setup above:
 
 ```
-Command: ~/Developer/mac-bar/.venv/bin/python
-Args:    -m brightness.client 0 +5      (CW/CCW dial -> per-display brightness)
-         -m audio --vol +5              (volume up)
-         -m audio --cycle               (cycle output device)
-         -m nightlight --toggle         (Night Shift)
-         -m bar.charts cpu              (toggle a live chart)
-Working dir: ~/Developer/mac-bar
+npm --prefix deck ci
 ```
 
-Thin wrappers are provided in `scripts/launchers/mac/` (`brightness.sh`, `audio.sh`,
-`nightlight.sh`, `charts.sh`, `meross.sh`, and `run.command`) if you'd rather bind to a
-script than a python invocation.
+Open **… → Loupedeck CT** in the dashboard or menu bar menu to start or stop USB.
+`python -m bar --ct` starts the dashboard and the bridge together. `--ct-startup` does
+the same with the dashboard hidden.
+
+**Allow Accessibility once.** Shortcuts, scrolling, window snapping and tiling
+control other apps, so macOS asks for this permission the first time you use one.
+Turn on the entry macOS adds under **System Settings → Privacy & Security →
+Accessibility**. It is named after the program that started the bridge, usually
+Python. Until then the wheel shows **ALLOW ACCESS**. Readings, volume, brightness,
+Night Shift and audio output work without it.
+
+If the CT is connected but the bridge reports **Port busy**, the Logi Plugin Service
+from Options+ probably holds it. Turn it off as described for Windows below.
+
+| Where the Mac differs | What it does |
+|---|---|
+| Shortcuts | Use the Mac equivalents, such as Cmd+C to copy, Ctrl+Tab for the next tab, and Cmd+[ and Cmd+] for back and forward |
+| Button 5 | Select an area and copy it to the clipboard (Ctrl+Shift+Cmd+4) |
+| Button 7 | Activity Monitor |
+| Left, Max, Right | Move the active window within the work area. Restore returns it, or minimizes a window that was never moved |
+| Task View, Desktop, Files, Search | Mission Control, Show Desktop, Finder, Spotlight |
+| Clipboard | Spotlight's clipboard history (macOS 26 or newer) |
+| Cooling | CPU, GPU and SSD temperature, both fans and CPU power. Fan speed is read only |
+| Gaming | GPU, CPU, memory, power, network and fan readings. FPS needs NVIDIA FrameView, which is Windows only |
+| Tiling | Same controls. It arranges the windows of the current Space on the active display |
+
+The shortcuts are in `deck/mac.json`. Check `$TMPDIR/hardware-bar-ct-session.log` for
+the connection log. For foreground diagnostics with the bridge stopped, run
+`node deck/main.js --trace`.
+
+To use the official Loupedeck software instead, point each command at the venv Python
+with the project root as working directory, or at the wrappers in `scripts/launchers/mac/`.
 
 ## Direct USB control for Loupedeck CT on Windows
 
@@ -748,9 +779,8 @@ Supported metric names: keys of `METRICS` in `bar/charts.py` (e.g. `cpu`,
 `cpu-gpu`, `temps`). Window positions persist under `.charts/`
 (gitignored). Log at `%TEMP%\hardware-bar-charts.log`.
 
-On macOS the unified SoC has no separate `vram`, `gpu-temp` or `disk`
-activity charts. The
-`disk-temps`/`temps` charts track the single internal SSD, CPU charts use a
+On macOS the `vram` chart shows how much of the Mac's shared memory the GPU is
+using, the disk charts track the single internal SSD, CPU charts use a
 0–100% range (no Turbo), and the RAM range follows installed memory.
 
 ## Development checks
@@ -792,7 +822,7 @@ hardware-bar/  (cloned as mac-bar/ on macOS)
 ├── tests/                                     Python and PowerShell tests
 ├── output/pdf/                                CT quick guide
 ├── bar/                                       dashboard, floating bar and live charts
-│   ├── dashboard.py                           Windows tray dashboard
+│   ├── dashboard.py                           Windows tray / macOS menu bar dashboard
 │   ├── deck.py                                Windows CT startup and app profiles
 │   ├── nvme.py                                Windows NVMe sensor queries
 │   ├── __main__.py                            `python -m bar`
@@ -802,7 +832,7 @@ hardware-bar/  (cloned as mac-bar/ on macOS)
 │   ├── _win.py                                PDH CPU + pynvml GPU + LHM HTTP + schtasks
 │   ├── _mac.py                                psutil + IOHID temps + SMC fans + powermetrics
 │   ├── iohid.py                               SoC/SSD temperature sensors (macOS, no sudo)
-│   ├── smc.py                                 AppleSMC fan RPM (macOS, no sudo)
+│   ├── smc.py                                 AppleSMC fan RPM and GPU temperature (macOS, no sudo)
 │   ├── macwin.py                              macOS accessory mode + all-Spaces floating
 │   └── charts.py                              `python -m bar.charts <metric>`
 │

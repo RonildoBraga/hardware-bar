@@ -277,18 +277,10 @@ METRICS: dict[str, MetricSpec] = {
 
 # -------- macOS metric adaptation --------------------------------------
 
-def _h_temps_mac(s: Sample) -> str:
-    parts = [_colored(f"CPU {_fmt(s.cpu_temp_c, '°C')}", "#ff6b6b")]
-    for r in s.disks or []:
-        parts.append(_colored(f"{r.label} {_fmt(r.temp_c, '°C')}", "#57d787"))
-    return "&nbsp;".join(parts)
-
-
 def _adapt_metrics_for_macos() -> None:
     """Retune the Windows-tuned METRICS for Apple Silicon: psutil CPU% maxes at
     100 (no Turbo >100), the RAM range comes from the actual installed total,
-    there's no discrete GPU temperature (unified SoC die), and storage is a
-    single internal SSD (no per-drive activity, no C/D/E/F)."""
+    the GPU uses that same memory, and storage is a single internal SSD."""
     import psutil
     METRICS["cpu"].y_range = (0, 100)
     METRICS["cpu-gpu"].y_range = (0, 100)
@@ -297,22 +289,12 @@ def _adapt_metrics_for_macos() -> None:
         METRICS["ram"].y_range = (0, total_gb)
     except Exception:
         pass
-    METRICS.pop("gpu-temp", None)   # no separate GPU temp on a unified die
-    METRICS.pop("vram", None)       # Apple Silicon uses unified memory
-    METRICS.pop("disk", None)       # disk activity % isn't exposed on macOS
-    METRICS["disk-temps"] = MetricSpec(
-        title="SSD temperature", y_label="°C", y_range=(20, 80),
-        series=[_disk_temp_series("SSD", 0, "#4ea1ff")],
-        header_fn=_h_disk_temps,
-    )
-    METRICS["temps"] = MetricSpec(
-        title="All temperatures", y_label="°C", y_range=(20, 100),
-        series=[
-            ("CPU", "#ff6b6b", lambda s: s.cpu_temp_c),
-            _disk_temp_series("SSD", 0, "#57d787"),
-        ],
-        header_fn=_h_temps_mac,
-    )
+    METRICS["vram"].title = "Graphics memory used"
+    METRICS["disk"].title = "SSD activity"
+    METRICS["disk"].series = [_disk_activity_series("SSD", 0, "#4ea1ff")]
+    METRICS["disk-temps"].title = "SSD temperature"
+    METRICS["disk-temps"].series = [_disk_temp_series("SSD", 0, "#4ea1ff")]
+    METRICS["temps"].series = METRICS["temps"].series[:2] + [_disk_temp_series("SSD", 0, "#4ea1ff")]
 
 
 if IS_MACOS:

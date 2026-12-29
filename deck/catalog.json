@@ -472,6 +472,9 @@
     "cool-pump": { "name": "AIO pump", "label": "AIO PUMP", "icon": "droplets", "color": "blue", "detail": "cool-pump" },
     "cool-gpu1": { "name": "GPU fan 1", "label": "GPU FAN 1", "icon": "fan", "color": "purple", "detail": "cool-gpu1" },
     "cool-gpu2": { "name": "GPU fan 2", "label": "GPU FAN 2", "icon": "fan", "color": "purple", "detail": "cool-gpu2" },
+    "cool-fan2": { "name": "Second fan", "label": "FAN 2", "icon": "fan", "color": "mint", "detail": "cool-fan2" },
+    "cool-ssd": { "name": "SSD temperature", "label": "SSD TEMP", "icon": "hard-drive", "color": "gold", "detail": "cool-ssd" },
+    "cool-power": { "name": "CPU power", "label": "CPU PWR", "icon": "zap", "color": "gold", "detail": "cool-power" },
     "page-edit": {
       "name": "Edit",
       "label": "EDIT",

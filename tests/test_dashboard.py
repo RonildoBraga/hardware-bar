@@ -6,7 +6,7 @@ import unittest
 from PyQt6.QtWidgets import QApplication, QWidget
 
 from _common import load_window_pos
-from bar.dashboard import History, value, memory
+from bar.dashboard import History, glyph_icon, value, memory
 
 
 class DashboardTests(unittest.TestCase):
@@ -19,6 +19,12 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(value(None, "%"), "—")
         self.assertEqual(memory(0, 10), "0.0 / 10.0 GB")
         self.assertEqual(memory(None, 10), "—")
+
+    def test_drawn_header_symbols_differ(self):
+        images = [glyph_icon(name, "#FFFFFF").pixmap(16, 16).toImage()
+                  for name in ("pin", "more", "close")]
+        for i, image in enumerate(images):
+            self.assertNotIn(image, images[:i])
 
     def test_graph_expires_by_time_and_preserves_gaps(self):
         chart = History()

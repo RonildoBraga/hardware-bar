@@ -44,6 +44,11 @@ class ParseSampleTests(unittest.TestCase):
         out = parse_sample({"processor": {"cpu_power": 5000.0}})
         self.assertEqual(out, {"cpu_power_w": 5.0})
 
+    def test_clocks_use_fastest_cluster_and_either_unit(self):
+        out = parse_sample({"processor": {"clusters": [{"freq_hz": 1.2e9}, {"freq_hz": 4.056e9}]},
+                            "gpu": {"freq_hz": 338.0}})
+        self.assertEqual((out["cpu_clock_ghz"], out["gpu_clock_ghz"]), (4.06, 0.34))
+
     def test_case_insensitive_keys(self):
         out = parse_sample({"processor": {"CPU_Power": 3000.0}})
         self.assertEqual(out["cpu_power_w"], 3.0)
