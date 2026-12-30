@@ -616,7 +616,7 @@ daemon in the foreground, use `python -m brightness.daemon`.
 ### Night Light
 
 Windows has no command for Night Light, so the tool edits the registry value
-the settings service watches. `nightlight/core.py` documents its path and layout.
+the settings service watches. `nightlight/_win.py` and `_blob.py` document its path and layout.
 
 ### Audio outputs
 

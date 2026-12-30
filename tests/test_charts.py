@@ -1,13 +1,25 @@
+import os
 import unittest
 from unittest.mock import Mock
 
-from PyQt6.QtCore import QRect, QSize
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PyQt6.QtCore import QRect, QSize, QTimer
+from PyQt6.QtWidgets import QApplication
 
 from bar.charts import ChartWindow, METRICS, WINDOW_W, WINDOW_H, chart_position
 from bar.model import Sample
 
 
 class ChartTests(unittest.TestCase):
+    def test_closing_a_chart_ends_its_process(self):
+        app = QApplication.instance() or QApplication([])
+        window = ChartWindow("cpu")
+        window.show()
+        QTimer.singleShot(0, window.close)
+        QTimer.singleShot(5000, lambda: app.exit(1))
+        self.assertEqual(app.exec(), 0)
+
     def test_vram_chart_reports_percentage_and_handles_missing_capacity(self):
         metric = METRICS["vram"]
         read = metric.series[0][2]
