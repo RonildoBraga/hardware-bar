@@ -48,12 +48,12 @@ class PlatformTests(unittest.TestCase):
     def test_windows_storage_fallback_and_ct_sample(self):
         from bar import _win
 
-        with (patch.object(_win, "CpuUtility") as cpu,
+        with (patch.object(_win, "CpuCounters") as cpu,
               patch.object(_win, "NvmeSensors") as nvme,
               patch.object(_win.pynvml, "nvmlInit", side_effect=_win.pynvml.NVMLError(9))):
             backend = sensors.make_backend()
         self.assertIsInstance(backend, _win.WindowsBackend)
-        cpu.return_value.sample.return_value = 125.0
+        cpu.return_value.sample.return_value = (35.0, 4.3)
         nvme.assert_called_once_with({"CT1000P2SSD8": "P2", "CT2000T500SSD8": "T500"})
         nvme.return_value.sample.return_value = {"P2": (41, None), "T500": (None, 0)}
         nvme.return_value.numbers = {"P2": 0, "T500": 3}
@@ -82,7 +82,7 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(live.gpu_fan_pcts, {1: 0, 2: 48})
         self.assertTrue(fallback.lhm_cached)
         self.assertEqual(fallback.cpu_temp_c, 55)
-        self.assertEqual(fallback.cpu_pct, 125)
+        self.assertEqual((fallback.cpu_pct, fallback.cpu_clock_ghz), (35, 4.3))
         worker = main.PollWorker()
         worker._poller = Mock()
         worker._poller.sample.return_value = fallback
@@ -97,7 +97,24 @@ class PlatformTests(unittest.TestCase):
                          [("P2", 41, 10), ("T500", 31, 0), ("BX500-1", 32, 12), ("BX500-2", 33, 13)])
         self.assertEqual([name for name, _, _ in charts.METRICS["disk"].series],
                          ["P2", "T500", "BX500-1", "BX500-2"])
-        self.assertEqual(charts.METRICS["cpu"].y_range, (0, 200))
+        self.assertEqual(charts.METRICS["cpu"].y_range, (0, 100))
+
+    @unittest.skipUnless(IS_WINDOWS, "Windows sensors")
+    def test_cpu_load_ignores_turbo_and_clock_includes_it(self):
+        from bar import _win
+
+        counters = _win.CpuCounters()
+        with (patch.object(counters, "_handles", ["busy", "base", "performance"]),
+              patch.object(counters, "_pdh", Mock(), create=True) as pdh,
+              patch.object(counters, "_query", None, create=True),
+              patch.object(counters, "_read", side_effect=[35.0, 2100.0, 205.0, 35.0, None, 205.0])):
+            pdh.PdhCollectQueryData.return_value = 0
+            busy, clock = counters.sample()
+            self.assertEqual(busy, 35)
+            self.assertAlmostEqual(clock, 4.305)
+            self.assertEqual(counters.sample(), (35, None))
+            pdh.PdhCollectQueryData.return_value = 1
+            self.assertEqual(counters.sample(), (None, None))
 
     @unittest.skipUnless(IS_MACOS, "Mac dashboard")
     def test_mac_opens_dashboard_and_keeps_classic_bar(self):

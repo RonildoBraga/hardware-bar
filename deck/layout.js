@@ -549,7 +549,11 @@ export function drawPanel(s, page = defaults.pages[0], history = [], open = [], 
         return drawTrend(c, x+90, y, metric, color, history)
       }
       if (detailTarget(action)?.startsWith('cool-')) {
-        drawReading(c, x+45, y, name, label, val.value, color)
+        if (val.busy) {
+          text(c, label, x+45, y+20, 13, color, safeWidth)
+          text(c, val.value, x+45, y+44, 24, '#f5f8ff', safeWidth)
+          text(c, val.busy, x+45, y+70, 14, '#c4d4e5', safeWidth)
+        } else drawReading(c, x+45, y, name, label, val.value, color)
         return drawTrend(c, x+90, y, action, color, history, val.caption, val.fan)
       }
       if (detailTarget(action)) return drawCard(c, x, y, val, color)

@@ -120,11 +120,15 @@ export function coolingCard(id, s, metrics, history) {
   const level = Number.isFinite(levels[id]) ? Math.round(levels[id]) + (power ? ' W' : '%') : '—'
   const pump = id === 'cool-pump'
   const alert = pump && Number.isFinite(levels[id]) && (levels[id] < 80 || levels[id] > 100)
-  const label = power ? 'GPU' : fan ? 'Level' : id === 'cool-ssd' ? 'Busy' : 'Load'
+  const label = power ? 'GPU' : fan ? 'Level' : 'Busy'
+  const caption = alert ? 'CHECK ' + level : label.toUpperCase() + ' ' + level
   const value = format(metrics[id])
   const samples = history.map(row => row[id]).filter(Number.isFinite)
   return {
-    value, fan, caption: alert ? 'CHECK ' + level : label.toUpperCase() + ' ' + level,
+    value, fan,
+    // The graph on these tiles is the temperature, so keep how busy the part
+    // is beside the reading instead of above the graph.
+    ...(label === 'Busy' ? { busy: caption, caption: 'TEMP' } : { caption }),
     window: history.length + (history.length === 1 ? ' sample' : ' samples'),
     rows: [
       ['Now', value], pump ? [alert ? 'Check' : label, level, '80–100%'] : [label, level],
