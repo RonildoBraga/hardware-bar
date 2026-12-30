@@ -180,6 +180,12 @@ async function session(device) {
       Number.isFinite(sample.gpu_temp_c) && Number.isFinite(sample.case_fans?.[0]?.[1]))
     controls.cooling.update(page, fan.state)
     sample.fan = fan.state
+    const fanState = [fan.state.mode, fan.state.message, fan.state.manual].join(' ')
+    if (fanState !== last.fanState) {
+      last.fanState = fanState
+      console.log(new Date().toLocaleString('sv'), 'Fan', fanState, 'target', fan.state.target, 'level',
+        sample.case_fan_pcts?.[sample.case_fans?.[0]?.[0]], 'cpu', sample.cpu_temp_c, 'gpu', sample.gpu_temp_c)
+    }
     sample.fanPending = controls.cooling.choice?.mode
     sample.fanEditing = controls.cooling.editing
     gaming.setActive(page.name === 'Gaming')

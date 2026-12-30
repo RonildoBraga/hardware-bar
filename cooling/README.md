@@ -43,7 +43,8 @@ or arbitrary output value. The HTTP server only serves sensor data via
   50 °C GPU. A CPU reading of 60 °C or GPU reading of 55 °C restores the
   20% floor. The minimum then rises linearly from 80 °C average CPU or 70 °C
   GPU to 100% at 90 °C or 80 °C. The higher of the manual request and
-  thermal minimum wins.
+  thermal minimum wins. Manual drops to a lower setting by up to 12 points
+  per sample, waiting five seconds first only if heat had raised the speed.
 * During an active profile, full speed follows immediately from a CPU average
   of 90 °C, three seconds of CPU readings at 95 °C or more, or a GPU at 80 °C.
   Averages must fall below 82 °C CPU and readings below 73 °C GPU before
@@ -86,6 +87,9 @@ at the last reply (`ageMs`), the highest age seen at a subsequent poll
 `coolingMs` measures time to publish and `scanMs` measures the full pass.
 `slowest` and `slowestMs` identify the longest device update in the last
 completed pass. These fields are optional diagnostics in the v2 reply.
+
+Each change of mode, guard state or manual setting is written with its time, fan level and
+temperatures to `%TEMP%\hardware-bar-ct-session.log`. The bridge starts a new log on launch.
 
 ### Recovery limits
 

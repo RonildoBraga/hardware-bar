@@ -58,6 +58,7 @@ internal sealed class FanPolicy
     private readonly bool _allowFanStop;
     private long _lastSample = -1, _fallSince = -1, _peakSince = -1;
     private int _mismatches;
+    private bool _guarded;
 
     // Calibration establishes what the motor can do, not what it cools.
     // Do not enable stop for an unidentified fan, hub or radiator circuit.
@@ -159,6 +160,11 @@ internal sealed class FanPolicy
             _restartAt = -1;
         if (Restarting) desired = Math.Max(30, desired);
         int floor = Mode == Profile.Manual && _cool ? RunMin : Floor;
+        // A manual level is a direct request, so drop to it within seconds.
+        // Wait first only after heat raised it, so the guard cannot hunt.
+        bool manual = Mode == Profile.Manual;
+        if (Hot || Limited) _guarded = true;
+        int wait = manual && !_guarded ? 0 : 5000, fall = manual ? 12 : 3;
         if (Hot || Mode == Profile.Boost)
         {
             Target = 100;
@@ -167,13 +173,14 @@ internal sealed class FanPolicy
         else if (desired >= previous - (Mode == Profile.Manual ? 0 : 2))
         {
             _fallSince = -1;
+            if (!Hot && !Limited) _guarded = false;
             Target = stopped && desired == 0 ? 0 :
                 Math.Max(Restarting ? 30 : floor, Math.Min(previous + 8, Math.Max(previous, desired)));
         }
         else
         {
             if (_fallSince < 0) _fallSince = sample.Time;
-            Target = sample.Time - _fallSince >= 5000 ? Math.Max(previous - 3, desired) : previous;
+            Target = sample.Time - _fallSince >= wait ? Math.Max(previous - fall, desired) : previous;
             if (desired == 0 && Target < RunMin) Target = 0;
         }
         return null;

@@ -114,6 +114,22 @@ public static class PolicyTests {
         feed(60,79.5f); feed(60,80);
         Check(p.Hot && p.Target==100,"GPU limit is immediate");
 
+        // Picking Manual while the motherboard runs the fan flat out.
+        p=new FanPolicy(); p.Select(Profile.Manual,0,40); last=null;
+        clock+=1000; last=new Reading {Time=clock, Cpu=72, Gpu=50, Rpm=2600, Pump=2400, PumpDuty=80, Duty=100};
+        Check(p.Step(last)==null && p.Target==88,"falls at once");
+        for(int i=0;i<4;i++) feed(72,50);
+        Check(p.Target==40 && !p.Limited,"manual level within seconds");
+        // After heat raised the speed it waits, then falls just as fast.
+        for(int i=0;i<40;i++) feed(93,50);
+        Check(p.Target==100 && p.Hot,"guard");
+        int hold=0;
+        while(p.Hot || p.Limited) feed(72,50);
+        while(p.Target==100) { feed(72,50); hold++; }
+        Check(hold>=4 && hold<=6,"holds after the guard releases");
+        for(int i=0;i<5;i++) feed(72,50);
+        Check(p.Target==40,"returns to the manual level");
+
         // Only a simulated, positively identified, stop-capable fan.
         p=new FanPolicy(allowFanStop:true);
         p.Select(Profile.Manual,0);
