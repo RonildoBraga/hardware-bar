@@ -59,7 +59,7 @@ export function tilingPage(page) {
       knobCL:'tile-reset-width', knobBL:'tile-reset-height', knobCR:'tile-reset-gap', knobTR:'tile-promote',
     },
     turns: { ...page.turns, knobCL:'width', knobBL:'height', knobCR:'gap', knobTR:'focus' },
-    tiles: ['Desktop', 'Windows'].includes(page.name)
+    tiles: page.name === 'Desktop'
       ? tiles.map(key => ({ action: key === 'snip' ? key : 'tile-' + key }))
       : page.tiles,
   }
@@ -80,7 +80,7 @@ function grid(page) {
   const cells = page.tiles.map(({action, span = 1}) => {
     const start = next
     if (![1, 2].includes(span) || start % 4 + span > 4 || !Object.hasOwn(actions, action) ||
-        (detailTarget(action) && span !== 2) || (charts.has(action) && span === 2 && page.name !== 'Charts'))
+        (detailTarget(action) && span !== 2) || (charts.has(action) && span === 2))
       throw Error('Invalid page bindings')
     next += span
     return { action, start, span }
@@ -142,7 +142,7 @@ export class Pages {
         throw Error('Invalid page bindings')
       grid(p)
       if (p.alternateTiles !== undefined) {
-        if (!['System','Charts'].includes(p.name) || !Array.isArray(p.alternateTiles)) throw Error('Invalid chart view')
+        if (p.name !== 'System' || !Array.isArray(p.alternateTiles)) throw Error('Invalid chart view')
         grid(alternateView(p))
       }
     }
@@ -157,9 +157,9 @@ export class Pages {
     if (active) {
       this.beforeTiling = this.index
       this.pages = this.standard.map(tilingPage)
-      this.jump(this.pages.some(p => p.name === 'Desktop') ? 'Desktop' : 'Windows')
+      this.jump('Desktop')
     } else {
-      const onControls = ['Desktop','Windows'].includes(this.current.name)
+      const onControls = this.current.name === 'Desktop'
       this.pages = this.standard
       this.select(onControls ? this.beforeTiling : this.index)
     }
@@ -181,7 +181,7 @@ export class Pages {
     if (!this.app && !this.current.app) this.manual = this.index
   }
   keyboard() {
-    const keys = this.pages.findIndex(p => ['Desktop','Edit','Keys'].includes(p.name))
+    const keys = this.pages.findIndex(p => p.name === 'Desktop')
     this.select(this.index === keys ? this.previous ?? 0 : keys)
   }
   move(delta) {
@@ -231,12 +231,6 @@ export function keys(s, page = defaults.pages[0], history = [], metrics = chartS
     let value = values[t.action] ?? ''
     if (a.detail?.startsWith('cool-')) value = coolingCard(a.detail, s, metrics, history)
     else if (a.detail) value = a.detail.startsWith('game-') ? gameCard(a.detail, s) : statusCard(a.detail, s, metrics)
-    if (t.span === 2 && charts.has(t.action)) {
-      value = chartFields(t.action).map(key => {
-        if (key === 'net' || key === 'upload') return rate(metrics[key])
-        return fmt(metrics[key], key.includes('temp') ? '°C' : '%')
-      })
-    }
     return [t.label || a.label, value, colors[t.color || a.color],
       command(t.action), t.png || (t.icon ?? a.icon)]
   })
@@ -267,6 +261,31 @@ function text(c, label, x, y, size, color, width = 80, align = 'center') {
   c.textBaseline = 'middle'
   c.font = 'bold ' + size + 'px "' + (mac ? 'Helvetica Neue' : 'Segoe UI') + '"'
   c.fillText(label, x, y, width)
+}
+
+function box(c, color, x, y, w, h, radius = 10) {
+  c.fillStyle = color
+  c.beginPath()
+  c.roundRect(x, y, w, h, radius)
+  c.fill()
+}
+
+function dot(c, color, x, y, radius) {
+  c.fillStyle = color
+  c.beginPath()
+  c.arc(x, y, radius, 0, Math.PI*2)
+  c.fill()
+}
+
+// The wheel's ring: a dark track with the level drawn over it.
+function gauge(c, level, color) {
+  for (const [fraction, ink] of [[1, '#29384b'], [Math.min(1, level || 0), color]]) {
+    if (!fraction) continue
+    c.strokeStyle = ink
+    c.beginPath()
+    c.arc(120, 120, 99, 0.75*Math.PI, (0.75 + 1.5*fraction)*Math.PI)
+    c.stroke()
+  }
 }
 
 function glyph(c, name, color, x, y, size) {
@@ -320,10 +339,7 @@ function framePlot(c, x, y, line, markers, budget, label, all = line) {
 function gameDetail(c, card, color) {
   card.stats.forEach(([name, value], i) => {
     const x = 90*i
-    c.fillStyle = '#192431'
-    c.beginPath()
-    c.roundRect(x+2, 92, 86, 86, 10)
-    c.fill()
+    box(c, '#192431', x+2, 92, 86, 86)
     const power = name === 'Power' && card.peak
     text(c, name, x+45, power ? 108 : 115, 15, color, safeWidth)
     text(c, value, x+45, power ? 133 : 149, 19, '#f5f8ff', safeWidth)
@@ -368,12 +384,7 @@ function drawLayout(c, x, y, layout, selected) {
     c.roundRect(x+8, y+8, 74, 74, 7)
     c.stroke()
   }
-  for (const [dx, dy, w, h] of diagrams[layout]) {
-    c.fillStyle = ink
-    c.beginPath()
-    c.roundRect(x+19+dx, y+15+dy, w, h, 2.5)
-    c.fill()
-  }
+  for (const [dx, dy, w, h] of diagrams[layout]) box(c, ink, x+19+dx, y+15+dy, w, h, 2.5)
   text(c, layout.toUpperCase(), x+45, y+66, 13, ink, safeWidth)
 }
 
@@ -383,18 +394,12 @@ function drawDetail(c, [label, card, color, , name], id, chart, open) {
   if (card.window) text(c, card.window, 135, 58, 12, '#c4d4e5', safeWidth)
   if (id === 'game-fps') {
     const ink = card.cleared ? colors.mint : colors.gold
-    c.fillStyle = card.cleared ? '#123f39' : '#362c20'
-    c.beginPath()
-    c.roundRect(182, 2, 86, 86, 10)
-    c.fill()
+    box(c, card.cleared ? '#123f39' : '#362c20', 182, 2, 86, 86)
     glyph(c, card.cleared ? 'activity' : 'rotate-ccw', ink, 225, 31, 26)
     text(c, card.cleared ? 'CLEARED' : 'RESET', 225, 62, 14, ink, safeWidth)
   } else if (chart) {
     const active = open.includes(chart)
-    c.fillStyle = active ? '#123f39' : '#223046'
-    c.beginPath()
-    c.roundRect(182, 2, 86, 86, 10)
-    c.fill()
+    box(c, active ? '#123f39' : '#223046', 182, 2, 86, 86)
     const ink = active ? colors.mint : color
     glyph(c, 'chart-no-axes-combined', ink, 225, 31, 26)
     text(c, active ? 'CLOSE' : mac ? 'CHART' : 'PC CHART', 225, 62, 13, ink, safeWidth)
@@ -403,10 +408,7 @@ function drawDetail(c, [label, card, color, , name], id, chart, open) {
   if (card.memory) {
     card.memory.forEach(({name, load, color, used, free, total}, row) => {
       const y = 90*(row+1)
-      c.fillStyle = '#192431'
-      c.beginPath()
-      c.roundRect(2, y+2, 356, 86, 10)
-      c.fill()
+      box(c, '#192431', 2, y+2, 356, 86)
       const usage = load == null ? '—' : Math.floor(load) + '%'
       const stats = [[name, usage], ['Used', used], ['Free', free], ['Total', total]]
       stats.forEach(([title, value], i) => {
@@ -423,10 +425,7 @@ function drawDetail(c, [label, card, color, , name], id, chart, open) {
   rows.forEach(([title, value, temp, letter], i) => {
     const x = network ? 0 : i % 2 * 180
     const y = 90 + (network ? i : Math.floor(i/2)) * 90
-    c.fillStyle = '#192431'
-    c.beginPath()
-    c.roundRect(x + 2, y + 2, network ? 356 : 176, 86, 10)
-    c.fill()
+    box(c, '#192431', x + 2, y + 2, network ? 356 : 176, 86)
     if (network) {
       const [speed, unit] = value.split(' ')
       glyph(c, card.readings[i].icon, color, 45, y + 45, 30)
@@ -455,23 +454,6 @@ const chartFields = action => overlays[action] || [action]
 const seriesColors = {
   cpu: colors.blue, gpu: colors.purple, 'cpu-temp': colors.blue,
   'gpu-temp': colors.purple, 'disk-temps': colors.gold, net: colors.mint, upload: colors.gold,
-}
-
-function drawChartReading(c, x, y, action, [label, values, color, , name]) {
-  if (values.length === 1) return drawReading(c, x + 45, y, name, label, values[0], color)
-  const network = action === 'net'
-  glyph(c, name, color, x + 45, y + 19, 21)
-  text(c, label, x + 45, y + (network ? 37 : 42), 13, color, safeWidth)
-  chartFields(action).forEach((key, i) => {
-    const ink = seriesColors[key] ?? color
-    if (network) {
-      text(c, (i ? '↑ ' : '↓ ') + values[i], x + 45, y + 55 + i*17, 14, ink, safeWidth)
-    } else {
-      const width = safeWidth / values.length
-      text(c, values[i].replace('°C','°'), x + 9 + (i+0.5)*width, y + 66,
-        values.length === 2 ? 16 : 14, ink, width - 2)
-    }
-  })
 }
 
 // Auto-scale each tile, sharing one scale for overlaid lines. Missing sensors
@@ -532,20 +514,23 @@ export function drawPanel(s, page = defaults.pages[0], history = [], open = [], 
     cells.forEach(({action, start, span}, i) => {
       let [label, val, color, , name] = items[i]
       const x = start % 4 * 90, y = Math.floor(start / 4) * 90
-      const preview = (page.name === 'Charts' || page.second) && charts.has(action)
+      const preview = page.second && charts.has(action)
       const diagram = layouts.includes(actions[action].tile) && page.tiling
       const active = diagram ? actions[action].tile === s.tile?.layout : preview && open.includes(action)
-      c.fillStyle = active ? '#123f39' : val || preview ? '#192431' : '#223046'
-      c.beginPath()
-      c.roundRect(x + 2, y + 2, span * 90 - 4, 86, 10)
-      c.fill()
+      box(c, active ? '#123f39' : val || preview ? '#192431' : '#223046', x + 2, y + 2, span * 90 - 4, 86)
       if (diagram) return drawLayout(c, x, y, actions[action].tile, active)
       if (action === 'tile-float' && s.tile?.floating) label = 'REJOIN'
       const metric = systemChart(page,action)
       if (metric) {
-        const values = metric === 'net' ? [rate(data.net),rate(data.upload)] : [fmt(data[metric])]
-        if (metric === 'disk') label = data.diskLetter ? 'DISK ' + data.diskLetter : 'DISK BUSY'
-        drawChartReading(c, x, y, metric, [label, values, color, , name])
+        if (metric === 'net') {
+          glyph(c, name, color, x+45, y+19, 21)
+          text(c, label, x+45, y+37, 13, color, safeWidth)
+          text(c, '↓ ' + rate(data.net), x+45, y+55, 14, seriesColors.net, safeWidth)
+          text(c, '↑ ' + rate(data.upload), x+45, y+72, 14, seriesColors.upload, safeWidth)
+        } else {
+          if (metric === 'disk') label = data.diskLetter ? 'DISK ' + data.diskLetter : 'DISK BUSY'
+          drawReading(c, x+45, y, name, label, fmt(data[metric]), color)
+        }
         return drawTrend(c, x+90, y, metric, color, history)
       }
       if (detailTarget(action)?.startsWith('cool-')) {
@@ -558,14 +543,8 @@ export function drawPanel(s, page = defaults.pages[0], history = [], open = [], 
       }
       if (detailTarget(action)) return drawCard(c, x, y, val, color)
       if (preview) {
-        if (span === 2) drawChartReading(c, x, y, action, items[i])
-        if (active) {
-          c.fillStyle = colors.mint
-          c.beginPath()
-          c.arc(x + 78, y + 11, 3, 0, Math.PI*2)
-          c.fill()
-        }
-        return drawTrend(c, x + (span-1)*90, y, action, color, history, span === 1 ? label : '')
+        if (active) dot(c, colors.mint, x + 78, y + 11, 3)
+        return drawTrend(c, x, y, action, color, history, label)
       }
       if (span === 2) {
         glyph(c, name, color, x + 45, y + 45, 38)
@@ -626,10 +605,7 @@ export function drawSide(left, s, page = defaults.pages[0], index = 0) {
       if (name) text(c, value, 30, y+40, 17, '#ffffff', 46)
       if (press) {
         const night = page.buttons[id] === 'night' && s.nightlight_on
-        c.fillStyle = night ? colors.gold : '#25364a'
-        c.beginPath()
-        c.roundRect(3, y+56, 54, 23, 5)
-        c.fill()
+        box(c, night ? colors.gold : '#25364a', 3, y+56, 54, 23, 5)
         text(c, press === 'PLAY' ? '▶ / II' : press, 30, y+67, 12, night ? '#101925' : '#e7edf7', 46)
       }
     }
@@ -655,14 +631,7 @@ function drawCoolingWheel(c, s) {
   const level = s.lhm_cached ? null : s.case_fan_pcts?.[s.case_fans?.[0]?.[0]]
   const rpm = s.lhm_cached ? null : s.case_fans?.[0]?.[1]
   const speedEdit = editing && !pending && !['Starting','Resuming'].includes(message) && Number.isFinite(manual)
-  const ring = speedEdit ? manual : level
-  for (const [fraction, ink] of [[1,'#29384b'], [Math.min(1, (ring || 0)/100), color]]) {
-    if (!fraction) continue
-    c.strokeStyle = ink
-    c.beginPath()
-    c.arc(120, 120, 99, 0.75*Math.PI, (0.75+1.5*fraction)*Math.PI)
-    c.stroke()
-  }
+  gauge(c, (speedEdit ? manual : level) / 100, color)
   const starting = ['Starting','Resuming'].includes(message)
   const title = pending ? 'SELECTING' : issue || starting ? message.toUpperCase() :
     editing ? 'MANUAL SPEED' : 'CASE FAN'
@@ -697,13 +666,7 @@ export function drawWheel(s, page = defaults.pages[0], index = 0, count = 1) {
       : reading(page.turns.knobCT, s, index)
     const pages = name === 'PAGE'
     const max = game?.target || (pages ? count : 100)
-    for (const [fraction, stroke] of [[1, '#29384b'], [Math.min(1, (n || 0) / max), color]]) {
-      if (!fraction) continue
-      c.strokeStyle = stroke
-      c.beginPath()
-      c.arc(120, 120, 99, 0.75 * Math.PI, (0.75 + 1.5 * fraction) * Math.PI)
-      c.stroke()
-    }
+    gauge(c, n / max, color)
     if (game) {
       const live = game.state === 'live'
       const hint = game.state === 'unavailable' ? 'FPS unavailable' : game.cleared ? 'Stats reset' :
@@ -726,12 +689,9 @@ export function drawWheel(s, page = defaults.pages[0], index = 0, count = 1) {
       s.tile?.floating ? 'FLOAT' : s.tile?.layout?.toUpperCase()
     const context = mode ? mode + '  ·  ' + s.tile.count + ' tiled' : hint
     text(c, s.tileError || context, 120, 140, 13, s.tileError || s.tile?.limited ? colors.gold : '#b5becb', 150)
-    text(c, page.tiling && ['Desktop','Windows'].includes(title) ? 'Tiling' : title, 120, 176, 17, colors.mint, 146)
+    text(c, page.tiling && title === 'Desktop' ? 'Tiling' : title, 120, 176, 17, colors.mint, 146)
     for (let i=0; i<count; i++) {
-      c.fillStyle = i === index ? colors.mint : '#41536b'
-      c.beginPath()
-      c.arc(120 + (i-(count-1)/2)*14, 199, 4, 0, Math.PI*2)
-      c.fill()
+      dot(c, i === index ? colors.mint : '#41536b', 120 + (i-(count-1)/2)*14, 199, 4)
     }
   }
 }
@@ -748,7 +708,7 @@ export function buttonColor(id, page, s) {
   if (target) return target === page.name ? '#ffffff' : '#206099'
   if (action === 'mute' && s.volume_muted) return '#ff2848'
   if (action === 'night' && s.nightlight_on) return '#ff8000'
-  if (action === 'keys' && ['Keys','Edit','Desktop'].includes(page.name)) return '#ffffff'
+  if (action === 'keys' && page.name === 'Desktop') return '#ffffff'
   return colors[actions[action]?.color] ?? '#000000'
 }
 
@@ -759,14 +719,11 @@ export function drawGuide(page, sample = {}) {
     for (let i=0; i<8; i++) {
       const x = (i%4)*90 + 45, y = 30 + Math.floor(i/4)*90
       const color = buttonColor(i, page, sample)
-      c.fillStyle = color
-      c.beginPath()
-      c.arc(x, y, 17, 0, 2*Math.PI)
-      c.fill()
+      dot(c, color, x, y, 17)
       text(c, String(i+1), x, y, 16, color === '#206099' ? '#ffffff' : '#101925')
       const action = page.buttons[i]
       const label = page.tiling && action === 'tile-toggle' ? 'RESTORE'
-        : page.tiling && ['page-windows','page-desktop'].includes(action) ? 'TILING' : actions[action]?.label
+        : page.tiling && action === 'page-desktop' ? 'TILING' : actions[action]?.label
       text(c, label || '—', x, y+34, 14, '#ffffff', safeWidth)
     }
     const editor = pageTarget(page.buttons[3]) ?? 'Desktop'
