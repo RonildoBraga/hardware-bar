@@ -312,8 +312,14 @@ or Boost to return to Auto.
 The second tap keeps Manual running. Turn one step right to return to Auto.
 The wheel shows requested speed separately from reported RPM and percentage.
 Reductions wait five seconds, then fall gradually. Below 20% the controller
-requires ten seconds of cool readings. Heat protection can raise the speed
-above the selected value. Channel 2 may also cool the radiator, so the
+requires ten seconds of cool readings.
+
+Speeds follow the average CPU temperature over several seconds, so a brief
+spike does not change the fan. Manual keeps your setting until the average
+passes 80 °C on the CPU, or the GPU passes 70 °C. **Heat guard** then raises
+the speed gradually. **High temp** means full speed, from 90 °C average on the CPU,
+three seconds at 95 °C or more, or 80 °C on the GPU. The wheel shows **Cooling at** the
+raised level and returns to your setting once the PC cools. Channel 2 may also cool the radiator, so the
 installed build keeps it spinning. Tap **AIO Pump** to check its 80–100%
 range. The pump is read-only. An out-of-range pump reading blocks case fan
 control and displays **Check pump**.
@@ -321,12 +327,12 @@ control and displays **Check pump**.
 The profile stays active when you leave the page. On other pages button 2
 glows green for an active profile and pink for a warning. Press **2** to read
 the wheel. **Link offline** means control is unavailable. Check the monitor
-and fresh sensor readings. **Stale sensors** means a cooling sample exceeded
-three seconds. The controller releases the fan to the motherboard, then
-clears the warning after three consecutive healthy readings. It stays in
-Auto until you choose a mode again. For **Restore error**, stop heavy workloads and
-verify motherboard control and fan speed before continuing. A cleared alert
-does not resume a profile. Check the current state in
+and fresh sensor readings. **Resuming** means readings were late or the
+link dropped. The motherboard has the fan until three consecutive healthy
+readings arrive, then your mode and manual speed continue. After a minute
+without recovery the fan stays in Auto. For **Restore error**, stop heavy workloads and
+verify motherboard control and fan speed before continuing. Fan, pump and
+control faults never resume a profile. Check the current state in
 `%TEMP%\hardware-bar-ct-status.json` under `fan` and the monitor timings
 under `fanSensors`.
 

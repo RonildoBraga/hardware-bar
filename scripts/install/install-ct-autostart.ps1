@@ -70,6 +70,7 @@ $task.Settings.DisallowStartIfOnBatteries = $false
 $task.Settings.StopIfGoingOnBatteries = $false
 $task.Settings.ExecutionTimeLimit = 'PT0S'
 $task.Settings.MultipleInstances = 2 # Ignore duplicate launches
+$task.Settings.Priority = 5 # Normal. The default (7) delays cooling heartbeats under load
 $trigger = $task.Triggers.Create(9) # Logon
 $trigger.UserId = $sid
 $action = $task.Actions.Create(0) # Exec

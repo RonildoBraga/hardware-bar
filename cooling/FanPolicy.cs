@@ -10,6 +10,20 @@ internal sealed class Reading
     internal const int MaxAgeMs = 3000;
     internal long Time;
     internal float Cpu, Gpu, Rpm, Pump, PumpDuty, Duty;
+    private const double SmoothMs = 8000;
+    private float? _average;
+    // CPU package temperature jumps 10-15 C for a second at a time. A fan
+    // cannot follow that, so levels use the running average instead.
+    internal float CpuAverage => _average ?? Cpu;
+
+    internal void Smooth(Reading previous)
+    {
+        if (previous == null || float.IsNaN(previous.CpuAverage)) return;
+        long elapsed = Time - previous.Time;
+        if (elapsed <= 0 || elapsed > 10000) return;
+        _average = previous.CpuAverage + (float)((Cpu - previous.CpuAverage) *
+            (1 - Math.Exp(-elapsed / SmoothMs)));
+    }
 
     internal bool Stale(long now) => now < Time || now - Time > MaxAgeMs;
 
@@ -42,7 +56,7 @@ internal sealed class FanPolicy
     private long _restartAt = -1, _coolSince = -1;
     private bool _cool;
     private readonly bool _allowFanStop;
-    private long _lastSample = -1, _fallSince = -1;
+    private long _lastSample = -1, _fallSince = -1, _peakSince = -1;
     private int _mismatches;
 
     // Calibration establishes what the motor can do, not what it cools.
@@ -70,11 +84,11 @@ internal sealed class FanPolicy
         return 100;
     }
 
-    internal void Select(Profile profile, long now)
+    internal void Select(Profile profile, long now, int manual = 30)
     {
         if (profile == Mode) return; // A heartbeat cannot extend a boost.
         Mode = profile;
-        Manual = profile == Profile.Manual ? 30 : 0;
+        Manual = profile == Profile.Manual ? manual : 0;
         Limited = false;
         Expires = profile == Profile.Boost ? now + BoostMs : 0;
         _fallSince = -1;
@@ -121,19 +135,24 @@ internal sealed class FanPolicy
             if (++_mismatches >= 3) return "Level mismatch";
         }
         else _mismatches = 0;
-        Hot = sample.Cpu >= 85 || sample.Gpu >= 80 ||
-              (Hot && (sample.Cpu >= 78 || sample.Gpu >= 73));
-        // A low manual setting cannot suppress cooling under sustained load.
-        // Raise its minimum from 20% at 60/55 C to 100% at 85/80 C.
+        // Full speed needs sustained heat, or a CPU held close to its 100 C limit.
+        if (sample.Cpu < 95) _peakSince = -1;
+        else if (_peakSince < 0) _peakSince = sample.Time;
+        Hot = sample.CpuAverage >= 90 || sample.Gpu >= 80 ||
+              (_peakSince >= 0 && sample.Time - _peakSince >= 3000) ||
+              (Hot && (sample.CpuAverage >= 82 || sample.Gpu >= 73));
         float heat = Math.Max(sample.Cpu, sample.Gpu + 5);
         if (heat >= 60) _cool = false;
         if (heat > 55) _coolSince = -1;
         else if (_coolSince < 0) _coolSince = sample.Time;
         else if (sample.Time - _coolSince >= 10000) _cool = true;
-        int minimum = Hot ? 100 : _cool ? (_allowFanStop ? 0 : RunMin) : Floor + (int)Math.Ceiling(
-            Math.Max(0, heat - 60) * 80 / 25);
+        // The manual setting stands until the PC is actually hot. From there its
+        // minimum rises from 20% at 80/70 C (CPU/GPU) to 100% at 90/80 C.
+        float strain = Math.Max(sample.CpuAverage, sample.Gpu + 10);
+        int minimum = Hot ? 100 : _cool ? (_allowFanStop ? 0 : RunMin) :
+            Math.Min(100, Floor + (int)Math.Ceiling(Math.Max(0, strain - 80) * 8));
         Limited = Mode == Profile.Manual && Manual < minimum;
-        int desired = Mode == Profile.Manual ? Math.Max(Manual, minimum) : Curve(Mode, sample.Cpu, sample.Gpu);
+        int desired = Mode == Profile.Manual ? Math.Max(Manual, minimum) : Curve(Mode, sample.CpuAverage, sample.Gpu);
         int previous = first ? (int)Math.Ceiling(sample.Duty) : Target;
         if (stopped && desired > 0) _restartAt = sample.Time;
         if (Restarting && sample.Time - _restartAt >= 2000 && sample.Rpm >= 250)

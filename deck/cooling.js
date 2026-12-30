@@ -33,7 +33,7 @@ export class CoolingWheel {
       // Discard a blocked USB loop, lost lease or rejected command. A
       // fresh turn is always required to take over again after a fault.
       if (now > pick.due + 1000 || (pick.sent && fan.mode === pick.mode) ||
-          (fan.message !== pick.message && !['Active','Auto','Starting','Heat guard','High temp'].includes(fan.message))) {
+          (fan.message !== pick.message && !['Active','Auto','Starting','Resuming','Heat guard','High temp'].includes(fan.message))) {
         this.choice = undefined
       } else if (!pick.sent && now >= pick.due) {
         pick.sent = true

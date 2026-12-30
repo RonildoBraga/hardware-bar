@@ -78,23 +78,43 @@ namespace HardwareBar.Cooling {
             Check(Status("Active") && CasePort.Written==1,"simulated takeover");
             Now=7000; Check(Status("Active"),"at boundary");
             Now=7001; Tick();
-            Check(Status("Stale sensors") && _policy.Mode==Profile.Auto && CasePort.Released==1,"timely release");
-            Sample(7100); Sample(8100);
-            Check(Status("Stale sensors"),"two readings insufficient");
-            CasePort.BadPump=true; Sample(9100);
-            Check(Status("Check pump"),"pump health takes precedence");
-            CasePort.BadPump=false; Sample(10100); Sample(11100);
-            Check(Status("Stale sensors"),"recovery must be consecutive");
+            Check(Status("Resuming") && _policy.Mode==Profile.Auto && CasePort.Released==1,"timely release");
+            Sample(7100); Sample(8100); Tick();
+            Check(Status("Resuming") && CasePort.Written==1,"two readings insufficient");
+            CasePort.BadPump=true; Sample(9100); Tick();
+            Check(Status("Resuming") && CasePort.Written==1,"no resume on a pump fault");
+            CasePort.BadPump=false; Sample(10100); Sample(11100); Tick();
+            Check(Status("Resuming") && CasePort.Written==1,"recovery must be consecutive");
             Sample(12100); Tick();
-            Check(Status("Auto") && CasePort.Written==1,"warning clears with no profile replay");
-            Exchange('B'); Tick();
-            Check(Status("Active"),"explicit selection after recovery");
+            Check(Status("Active") && _policy.Mode==Profile.Manual && CasePort.Written==2,"resumes the chosen mode");
+            Exchange('+'); Exchange('+');
+            Check(_policy.Manual==40,"manual level");
             Now=15000; Exchange('.');
             Sample(15200);
-            Check(Status("Stale sensors") && CasePort.Released==2 && _readyCount==1,"gap between ticks");
-            Sample(16200); Sample(17200);
-            Check(Status("Auto") && CasePort.Written==2,"remains in Auto");
+            Check(Status("Resuming") && CasePort.Released==2 && _readyCount==1,"gap between ticks");
+            Check(Exchange('.').Split('|')[0]=="Manual" && Exchange('.').Split('|')[4]=="40","reports the held choice");
+            Sample(16200); Sample(17200); Tick();
+            Check(Status("Active") && _policy.Manual==40 && CasePort.Written==3,"resumes the manual level");
+            // A dead link never resumes by itself, and a held choice expires.
             Stop("Link lost");
+            Sample(21000); Tick(); Check(CasePort.Written==3,"no resume without a link");
+            Now=17200+60000; for(int i=0;i<4;i++) { Sample(Now+1000); Tick(); }
+            Exchange('.'); Tick();
+            Check(_resume==null && _policy.Mode==Profile.Auto && CasePort.Written==3,"held choice expires");
+            // Auto cancels a held choice, and a real fault never holds one.
+            Exchange('B'); Tick(); Check(Status("Active"),"explicit selection");
+            Stop("Stale sensors"); Exchange('A');
+            for(int i=0;i<4;i++) { Sample(Now+1000); Exchange('.'); Tick(); }
+            Check(Status("Auto") && _resume==null,"Auto cancels");
+            Exchange('B'); Tick(); Check(Status("Active"),"selection after Auto");
+            Stop("Level mismatch"); Check(_resume==null && Status("Level mismatch"),"real fault releases for good");
+            Exchange('A');
+            for(int i=0;i<4;i++) { Sample(Now+1000); Exchange('.'); Tick(); }
+            // An early pick waits for readings instead of being dropped.
+            _readyCount=2; Exchange('Q'); Tick();
+            Check(Status("Resuming"),"early pick waits");
+            Sample(Now+1000); Tick(); Check(Status("Active") && _policy.Mode==Profile.Quiet,"early pick applies");
+            Stop("Auto"); Now=0; _reading=null; _cooldown=0; _message="Link lost"; _readyCount=0; _pulse=0;
             Sample(21500); Sample(22500); Sample(23500);
             Check(Status("Link lost"),"do not erase unrelated warnings");
             Exchange('A'); Exchange('Q'); Tick();
@@ -103,6 +123,8 @@ namespace HardwareBar.Cooling {
             Sample(27000); Sample(28000); Sample(29000);
             Check(Status("Restore error"),"unverified restore remains visible");
             CasePort.Verified=true; Tick();
+            Check(Status("Resuming"),"held choice survives a verified restore");
+            Exchange('A');
             scan.Begin(CasePort.Device); scan.End();
             Check(Status("Check sensors") && _readyCount==0,"incomplete scan invalidates readings");
         }

@@ -32,6 +32,12 @@ public static class CtCooling
     internal static volatile string LastScan = "0,0,None,0";
     private static Profile? _selection;
     private static long _selectionAt;
+    // A profile interrupted by a passing fault. The motherboard has control
+    // until fresh readings and a live link return, then the profile resumes.
+    private static Profile? _resume;
+    private static int _resumeManual;
+    private static long _resumeUntil;
+    private const int ResumeMs = 60000;
     private const string Pipe = "hardware-bar-case-v2";
 
     public static int RunWatch() => FanWatch.Run();
@@ -72,6 +78,7 @@ public static class CtCooling
                 else if (_message == "Auto" || _message == "Starting") _message = "Stale sensors";
                 if (_restoring) return;
             }
+            next?.Smooth(_reading);
             _reading = next;
             _port = port;
             _readyCount = next != null && _policy.SensorFault(next, Now) == null ? Math.Min(3, _readyCount + 1) : 0;
@@ -99,8 +106,21 @@ public static class CtCooling
         lock (Gate) { _suspended = false; _message = "Starting"; }
     }
 
+    // Late data, a dropped link or an early pick pass by themselves. A fan,
+    // pump, output or ownership fault needs a fresh choice from the user.
+    private static bool Passing(string reason) => reason is "Stale sensors" or "No sensors" or
+        "Check sensors" or "Link lost" or "Try again" or "Wait 2 sec";
+
     private static void Stop(string reason)
     {
+        var wanted = _selection ?? _policy.Mode;
+        if (!Passing(reason) || wanted == Profile.Boost) _resume = null;
+        else if (wanted != Profile.Auto && _resume == null)
+        {
+            _resume = wanted;
+            _resumeManual = _policy.Mode == Profile.Manual ? _policy.Manual : 30;
+            _resumeUntil = Now + ResumeMs;
+        }
         _selection = null;
         _policy = new FanPolicy(AllowFanStop);
         _message = reason;
@@ -142,6 +162,15 @@ public static class CtCooling
         long now = Now;
         if (_restoring) { Stop(_message); return; }
         if (_closed || _suspended) return;
+        if (_resume != null && _selection == null)
+        {
+            if (now >= _resumeUntil) _resume = null;
+            else if (_readyCount == 3 && now >= _cooldown && now - _pulse <= FanPolicy.LeaseMs)
+            {
+                _selection = _resume;
+                _selectionAt = now;
+            }
+        }
         if (_selection == null && _policy.Mode == Profile.Auto) return;
         if (_selection != null || now - _lastCheck >= 1000)
         {
@@ -157,8 +186,8 @@ public static class CtCooling
                 Stop(_message == "Stale sensors" ? _message : "Check sensors");
                 return;
             }
-            _policy.Select(_selection.Value, now);
-            _selection = null;
+            _policy.Select(_selection.Value, now, _resume == null ? 30 : _resumeManual);
+            _selection = _resume = null;
             _message = "";
         }
         string fault = _policy.Check(now, _pulse, _reading, _conflict);
@@ -227,6 +256,7 @@ public static class CtCooling
                         'X' => Profile.Boost, 'M' => Profile.Manual,
                         _ => null
                     };
+                    _resume = null; // A new choice replaces the interrupted one.
                     if (_selection == null) Stop("Unavailable");
                     else _selectionAt = now;
                 }
@@ -235,12 +265,14 @@ public static class CtCooling
             string state = _restoring ? "Restore error" : _suspended ? "Suspended" :
                 _selection != null || (_watch != null && !_owned) ? "Starting" :
                 _owned ? (_policy.Hot ? "High temp" : _policy.Limited ? "Heat guard" : "Active") :
+                _resume != null ? "Resuming" :
                 _reading == null ? "Check sensors" : _reading.Fault(now) is string issue ? issue :
                 _message == "Starting" && _readyCount == 3 ? "Auto" : _message;
             long seconds = Math.Max(0, (_policy.Expires - now + 999) / 1000);
-            var mode = _selection ?? _policy.Mode;
+            var mode = _selection ?? _resume ?? _policy.Mode;
+            int manual = _resume == Profile.Manual ? _resumeManual : _policy.Manual;
             long age = _reading == null ? 0 : Math.Max(0, now - _reading.Time);
-            return $"{mode}|{_policy.Target}|{seconds}|{state}|{_policy.Manual}|{age},{_maxAge},{_gaps},{LastScan}\n";
+            return $"{mode}|{_policy.Target}|{seconds}|{state}|{manual}|{age},{_maxAge},{_gaps},{LastScan}\n";
         }
     }
 

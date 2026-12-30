@@ -49,6 +49,8 @@ if ($existing) {
     }
 }
 
+# Priority 3 is Above Normal. The scheduler's default (7) runs below normal, so a
+# busy CPU starves the sensor reads and the fan controller releases on stale data.
 # Build a Task Scheduler XML definition with NO <Triggers> element, so the
 # task only runs when explicitly triggered via schtasks /Run.
 # RunLevel=HighestAvailable is what allows LHM to read CPU MSRs.
@@ -75,7 +77,7 @@ $xml = @"
     <RunOnlyIfIdle>false</RunOnlyIfIdle>
     <WakeToRun>false</WakeToRun>
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <Priority>7</Priority>
+    <Priority>3</Priority>
   </Settings>
   <Actions Context="Author">
     <Exec>
