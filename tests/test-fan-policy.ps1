@@ -17,6 +17,10 @@ public static class PolicyTests {
                 previous = level;
             }
         }
+        for (int c=1; c<=110; c++)
+            Check(FanPolicy.Curve(Profile.Quiet,c,1) <= FanPolicy.Curve(Profile.Balanced,c,1),"Quiet is never louder");
+        Check(FanPolicy.Curve(Profile.Quiet,75,45) <= 35,"Quiet under ordinary load");
+        Check(FanPolicy.Curve(Profile.Quiet,90,45) == 100,"Quiet still protects");
         var p = new FanPolicy();
         var s = new Reading {Time=1000, Cpu=48, Gpu=39, Rpm=350, Pump=2400, PumpDuty=80, Duty=10};
         Check(p.Mode == Profile.Auto, "default");

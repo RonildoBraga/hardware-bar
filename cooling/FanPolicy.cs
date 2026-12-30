@@ -64,18 +64,20 @@ internal sealed class FanPolicy
     // Do not enable stop for an unidentified fan, hub or radiator circuit.
     internal FanPolicy(bool allowFanStop = false) => _allowFanStop = allowFanStop;
 
-    // Conservative starting points for this machine, not component limits.
+    // This CPU averages 70-85 C under ordinary load, where the motherboard runs
+    // the fan at about 18-36%. Quiet stays near that and only climbs steeply
+    // above 80 C. These are choices for this machine, not component limits.
     // The GPU reaches the same duty five degrees sooner.
     internal static int Curve(Profile mode, float cpu, float gpu)
     {
         if (mode == Profile.Boost) return 100;
         var points = mode switch
         {
-            Profile.Quiet => new[] {20, 23, 32, 50, 78, 100},
-            Profile.Balanced => new[] {20, 27, 40, 60, 85, 100},
+            Profile.Quiet => new[] {20, 20, 22, 28, 38, 60, 100},
+            Profile.Balanced => new[] {20, 25, 32, 45, 62, 80, 100},
             _ => throw new ArgumentOutOfRangeException(nameof(mode))
         };
-        int[] degrees = {40, 50, 60, 70, 80, 85};
+        int[] degrees = {40, 50, 60, 70, 80, 85, 90};
         double heat = Math.Max(cpu, gpu + 5);
         if (heat <= degrees[0]) return points[0];
         for (int i = 1; i < degrees.Length; i++)
