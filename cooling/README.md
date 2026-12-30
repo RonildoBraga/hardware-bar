@@ -140,6 +140,8 @@ Use the same shutdown steps before restoring files to
 configuration together. Restart monitoring and verify fresh readings and
 automatic fan response.
 
+* `vendor/lhm-rollback-ct-cooling6/` restores the build with the louder Quiet
+  and Balanced curves.
 * `vendor/lhm-rollback-ct-cooling5/` restores the build that lowered a manual
   speed slowly.
 * `vendor/lhm-rollback-ct-cooling4/` restores the build that judged heat on
