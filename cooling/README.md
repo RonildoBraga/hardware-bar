@@ -133,6 +133,8 @@ Use the same shutdown steps before restoring files to
 configuration together. Restart monitoring and verify fresh readings and
 automatic fan response.
 
+* `vendor/lhm-rollback-ct-cooling5/` restores the build that lowered a manual
+  speed slowly.
 * `vendor/lhm-rollback-ct-cooling4/` restores the build that judged heat on
   single readings and dropped the profile after a late one.
 * `vendor/lhm-rollback-ct-cooling3/` restores the build with pump checks
