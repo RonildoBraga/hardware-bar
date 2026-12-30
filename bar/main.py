@@ -32,7 +32,7 @@ from _common import IS_MACOS, SingleInstance, colored, fmt as _fmt, publish_samp
 from bar import deck
 from bar.model import Sample
 from bar.sensors import local_disks, make_backend
-from bar.window import FloatingWindow
+from bar.window import MONO, FloatingWindow
 from brightness.protocol import HOST as BRIGHTNESS_HOST, PORT as BRIGHTNESS_PORT, parse_status
 
 REFRESH_MS = 1000
@@ -272,7 +272,7 @@ class Bar(FloatingWindow):
         # Rich-text QLabel intercepts mouse events; make it transparent to them
         # so drag (press/move/release) reaches the parent Bar widget.
         self.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.label.setFont(QFont(["Cascadia Mono", "Menlo", "Consolas"], 10))
+        self.label.setFont(QFont(MONO, 10))
         self.label.setStyleSheet(
             "background: rgba(20, 20, 22, 200);"
             f"color: {COLOR_DEFAULT};"

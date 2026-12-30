@@ -45,7 +45,7 @@ from _common import (
     IS_MACOS, IS_WINDOWS, SingleInstance, colored, fmt, read_published_sample, setup_logging,
 )
 from bar.model import DISKS, DiskReading, Sample
-from bar.window import FloatingWindow
+from bar.window import MONO, FloatingWindow
 
 WINDOW_W = 460
 WINDOW_H = 230
@@ -163,7 +163,7 @@ class PlotWindow(FloatingWindow):
         self.resize(*size)
         self.header = QLabel()
         self.header.setTextFormat(Qt.TextFormat.RichText)
-        self.header.setFont(QFont(["Cascadia Mono", "Menlo", "Consolas"], 9))
+        self.header.setFont(QFont(MONO, 9))
         self.header.setStyleSheet(f"color: {TEXT}; padding: 4px 8px 0 10px; background: transparent;")
         self.header.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 

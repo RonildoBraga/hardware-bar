@@ -8,6 +8,8 @@ from PyQt6.QtWidgets import QApplication, QMenu, QWidget
 from _common import IS_MACOS, load_window_pos, save_window_pos
 from bar import macwin
 
+MONO = ["Menlo"] if IS_MACOS else ["Cascadia Mono", "Consolas"]
+
 
 class FloatingWindow(QWidget):
     def __init__(self, position_file: Path) -> None:
