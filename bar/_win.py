@@ -1,7 +1,7 @@
 """Windows hardware-sensor backend for the bar.
 
 Data sources:
-    - PDH        -> CPU % (Processor Utility, matches Task Manager on Win8+)
+    - PDH        -> CPU busy % and live clock
     - pynvml     -> GPU %, GPU temp, VRAM, GPU power/clock (NVIDIA)
     - LHM HTTP   -> CPU package temp/power, NVMe/SATA temps + activity, fan tachos
                     (requires LibreHardwareMonitor with its Remote Web Server on
@@ -45,60 +45,59 @@ LHM_FAILURE_LOG_INTERVAL_S = 30.0
 LHM_TASK_NAME = "LibreHardwareMonitor"
 
 
-class CpuUtility:
-    """Reads '\\Processor Information(_Total)\\% Processor Utility' via Windows PDH.
+class CpuCounters:
+    """Reads how busy the CPU is and its live clock via Windows PDH.
 
-    Same underlying counter Task Manager uses on Windows 8+, but reported as a
-    percent of the *base* frequency — so on Turbo it legitimately exceeds 100%
-    (a 12700F at 4.8 GHz against a 2.1 GHz P-core base reads ~180% under load).
-    Task Manager caps display at 100% and shows the turbo factor as "Speed";
-    we keep the raw value so `bar.charts` can show Turbo, and cap the bar's
-    own display in `render()` (the GHz field carries the turbo info there).
+    Load is '% Processor Time': the share of time the cores were working, 0-100%.
+    '% Processor Utility' is scaled by the turbo clock instead, so a 12700F that
+    is 35% busy at 4.3 GHz reads above 100% against its 2.1 GHz base.
 
-    Chosen over psutil.cpu_percent() because psutil maps to '% Processor Time'
-    (time-not-idle), which under-represents work on modern parked-core CPUs.
+    The clock is the base frequency times '% Processor Performance', averaged
+    over all cores. psutil.cpu_freq() only reports the base on Windows.
     """
 
     _PDH_FMT_DOUBLE = 0x00000200
-    _COUNTER_PATH   = "\\Processor Information(_Total)\\% Processor Utility"
+    # Without this flag PDH caps '% Processor Performance' at 100.
+    _PDH_FMT_NOCAP100 = 0x00008000
+    _COUNTERS = ("% Processor Time", "Processor Frequency", "% Processor Performance")
 
     class _Value(ctypes.Structure):
         _fields_ = [("CStatus", wintypes.DWORD), ("doubleValue", ctypes.c_double)]
 
     def __init__(self) -> None:
-        self._ok = False
+        self._handles: list[wintypes.HANDLE] = []
         try:
             self._pdh = ctypes.WinDLL("pdh.dll")
             self._query = wintypes.HANDLE()
-            self._counter = wintypes.HANDLE()
-
             if self._pdh.PdhOpenQueryW(None, 0, ctypes.byref(self._query)) != 0:
                 return
-            if self._pdh.PdhAddEnglishCounterW(
-                self._query, self._COUNTER_PATH, 0, ctypes.byref(self._counter)
-            ) != 0:
-                return
-            # First collect establishes the baseline; first sample() may be 0.
+            handles = [wintypes.HANDLE() for _ in self._COUNTERS]
+            for name, handle in zip(self._COUNTERS, handles):
+                path = f"\\Processor Information(_Total)\\{name}"
+                if self._pdh.PdhAddEnglishCounterW(self._query, path, 0, ctypes.byref(handle)) != 0:
+                    return
+            # First collect establishes the baseline for the first sample().
             self._pdh.PdhCollectQueryData(self._query)
-            self._ok = True
+            self._handles = handles
         except Exception:
             pass
 
-    def sample(self) -> float | None:
-        if not self._ok:
-            return None
+    def _read(self, handle) -> float | None:
+        val = self._Value()
+        res = self._pdh.PdhGetFormattedCounterValue(
+            handle, self._PDH_FMT_DOUBLE | self._PDH_FMT_NOCAP100, None, ctypes.byref(val))
+        return val.doubleValue if res == 0 else None
+
+    def sample(self) -> tuple[float | None, float | None]:
+        """Return (busy %, clock GHz). Either is None if Windows can't supply it."""
         try:
-            if self._pdh.PdhCollectQueryData(self._query) != 0:
-                return None
-            val = self._Value()
-            res = self._pdh.PdhGetFormattedCounterValue(
-                self._counter, self._PDH_FMT_DOUBLE, None, ctypes.byref(val)
-            )
-            if res != 0:
-                return None
-            return val.doubleValue
+            if not self._handles or self._pdh.PdhCollectQueryData(self._query) != 0:
+                return None, None
+            busy, base_mhz, performance = map(self._read, self._handles)
         except Exception:
-            return None
+            return None, None
+        clock = base_mhz * performance / 100_000 if base_mhz and performance else None
+        return busy, clock
 
 
 class WindowsBackend:
@@ -111,7 +110,7 @@ class WindowsBackend:
         except pynvml.NVMLError:
             self._gpu_handle = None
 
-        self._cpu_utility = CpuUtility()
+        self._cpu = CpuCounters()
         self._nvme = NvmeSensors({d.lhm_model: d.label for d in DISKS if d.nvme})
         self._letters: dict[int, str] = {}
         self._letters_due = 0.0
@@ -123,19 +122,13 @@ class WindowsBackend:
         self._last_lhm_at: float | None = None
         self._last_lhm_failure_log = 0.0
 
-    def read_cpu_pct(self) -> float | None:
-        # Prefer Processor Utility (matches Task Manager on Win8+); fall back to
-        # psutil's Processor Time if PDH isn't available.
-        pct = self._cpu_utility.sample()
-        if pct is None:
+    def populate(self, s: Sample) -> None:
+        s.cpu_pct, s.cpu_clock_ghz = self._cpu.sample()
+        if s.cpu_pct is None:
             try:
-                pct = psutil.cpu_percent(interval=None)
+                s.cpu_pct = psutil.cpu_percent(interval=None)
             except Exception:
                 pass
-        return pct
-
-    def populate(self, s: Sample) -> None:
-        s.cpu_pct = self.read_cpu_pct()
 
         # initialise disk readings (temp + activity are filled from LHM below)
         s.disks = [DiskReading(label=spec.label) for spec in DISKS]
