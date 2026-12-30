@@ -129,6 +129,8 @@ Use the same shutdown steps before restoring files to
 configuration together. Restart monitoring and verify fresh readings and
 automatic fan response.
 
+* `vendor/lhm-rollback-ct-cooling4/` restores the build that judged heat on
+  single readings and dropped the profile after a late one.
 * `vendor/lhm-rollback-ct-cooling3/` restores the build with pump checks
   that published cooling readings at the end of each full scan.
 * `vendor/lhm-rollback-ct2549/` contains the six matching files and saved
