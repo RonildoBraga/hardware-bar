@@ -1,9 +1,8 @@
-# Cross-platform core (bar UI, charts, sensors, discovery, smart plugs)
+# Cross-platform core (bar UI, charts, sensors, smart plugs)
 PyQt6>=6.7
 pyqtgraph>=0.13
 psutil>=5.9
 requests>=2.31
-zeroconf>=0.130
 meross_iot>=0.4
 
 # Windows-only hardware + control backends

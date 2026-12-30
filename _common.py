@@ -1,5 +1,5 @@
 """Project-wide shared helpers. Sits at the project root so any module
-(bar, brightness, audio, nightlight, meross, discovery) can import from
+(bar, brightness, audio, nightlight, meross) can import from
 it without depending on the bar package.
 
 Provides:

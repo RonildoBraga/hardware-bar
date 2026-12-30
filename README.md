@@ -25,7 +25,7 @@ covers the four pages, charts, shortcuts and tiling controls.
 | GPU temperature                   | pynvml                                    | AppleSMC, median of undocumented GPU sensors (**no sudo**) |
 | Disk activity                     | LibreHardwareMonitor and Windows NVMe sensors | psutil, share of time the SSD is busy              |
 | CPU/GPU power · macOS clocks      | pynvml + LibreHardwareMonitor             | `powermetrics` privileged daemon (one-time sudo install) |
-| Smart plugs (Meross) · LAN scan   | cloud / mDNS+SSDP (cross-platform)        | same                                                   |
+| Smart plugs (Meross)              | cloud                                     | same                                                   |
 
 ## First-time setup — Windows
 
@@ -732,7 +732,6 @@ hardware-bar/
 │   ├── _win.py                                pycaw + IPolicyConfig COM
 │   └── _mac.py                                osascript volume/mute + SwitchAudioSource
 │
-├── discovery/                                 LAN reconnaissance (mDNS + SSDP, cross-platform)
 ├── meross/                                    Meross smart-plug control (cross-platform)
 │
 ├── macos/                                     macOS-only privileged helper
