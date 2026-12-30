@@ -4,6 +4,7 @@ it without depending on the bar package.
 
 Provides:
     setup_logging(name, filename)        attach file+stderr handlers to a named logger
+    run_tool(name, *args)                run a system or Homebrew command, None on failure
     publish_sample / read_published_sample  bar↔chart JSON broadcast
     save_window_pos / load_window_pos    JSON {x,y} persistence for frameless windows
     SingleInstance(name, log)            QLocalServer one-instance toggle (Qt lazy)
@@ -14,6 +15,8 @@ from __future__ import annotations
 from dataclasses import asdict, is_dataclass
 import json
 import logging
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -49,6 +52,22 @@ def setup_logging(name: str, log_filename: str) -> tuple[logging.Logger, Path]:
     except Exception:
         pass  # pythonw has no stderr
     return log, log_path
+
+
+def run_tool(name: str, *args: str) -> str | None:
+    """Run a command and return its output, or None if it is missing or fails.
+
+    An app started at login on macOS has none of Homebrew's folders on its PATH.
+    """
+    exe = next(filter(None, map(shutil.which, (
+        name, f"/opt/homebrew/bin/{name}", f"/usr/local/bin/{name}"))), None)
+    if exe is None:
+        return None
+    try:
+        result = subprocess.run([exe, *args], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
 
 
 def fmt(val: float | None, unit: str, digits: int = 0) -> str:

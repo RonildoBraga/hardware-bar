@@ -124,9 +124,8 @@ class PlatformTests(unittest.TestCase):
                   patch.object(main, "SingleInstance") as single,
                   patch.object(main, "PollWorker") as worker,
                   patch.object(main, "local_disks") as disks,
-                  patch.object(main, "_start_brightness") as brightness,
+                  patch("bar.deck.read_brightness") as brightness,
                   patch("bar.macwin.accessory_mode") as accessory,
-                  patch("bar.macwin.float_on_all_spaces") as floating,
                   patch.object(main, "Bar") as bar,
                   patch("bar.dashboard.Dashboard") as dashboard):
                 single.return_value.signal_existing.return_value = False
@@ -135,7 +134,6 @@ class PlatformTests(unittest.TestCase):
                 if "--classic" in args:
                     dashboard.assert_not_called()
                     bar.return_value.show.assert_called_once()
-                    floating.assert_called_once_with(bar.return_value)
                     return
                 bar.assert_not_called()
                 dashboard.assert_called_once_with(worker.return_value, disks.return_value)
@@ -186,9 +184,9 @@ class PlatformTests(unittest.TestCase):
     def test_mac_without_power_daemon_keeps_thermal_readings(self):
         from bar import _mac
 
-        with (patch.object(_mac, "_make_thermal_reader") as thermal,
-              patch.object(_mac, "_make_gpu_temp_reader") as gpu_temp,
-              patch.object(_mac, "_make_fan_reader") as fans):
+        with (patch.object(_mac, "ThermalReader") as thermal,
+              patch.object(_mac, "GpuTempReader") as gpu_temp,
+              patch.object(_mac, "FanReader") as fans):
             backend = sensors.make_backend()
         self.assertIsInstance(backend, _mac.MacBackend)
         thermal.return_value.read.return_value = {"cpu_temp_c": 55, "ssd_temp_c": 36}

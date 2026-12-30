@@ -13,10 +13,10 @@ class ChartTests(unittest.TestCase):
         read = metric.series[0][2]
         sample = Sample(gpu_vram_used_gb=4.5, gpu_vram_total_gb=10)
         self.assertEqual(read(sample), 45)
-        self.assertIn("45%", metric.header_fn(sample))
+        self.assertIn("45%", metric.header(sample))
         sample.gpu_vram_total_gb = 0
         self.assertIsNone(read(sample))
-        self.assertEqual(metric.header_fn(sample), "VRAM --")
+        self.assertEqual(metric.header(sample), "VRAM --")
 
     def test_grid_fits_work_area_and_does_not_overlap(self):
         for area in (QRect(-1920, 40, 1920, 1040), QRect(0, 0, 5120, 1392)):

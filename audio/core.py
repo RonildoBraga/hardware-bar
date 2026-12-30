@@ -3,8 +3,7 @@
 Windows: pycaw (IAudioEndpointVolume) + IPolicyConfig COM (`_win.py`).
 macOS:   osascript volume/mute + SwitchAudioSource switching (`_mac.py`).
 
-This module is a thin platform dispatcher; the public API is re-exported by
-audio/__init__.py and polled by the bar. Device cycling honours an optional
+The public API is re-exported by audio/__init__.py and polled by the bar. Device cycling honours an optional
 filter file at the project root (`audio_filter.local.json`) — see `_filter.py`.
 
 Usage:
@@ -27,63 +26,43 @@ if __name__ == "__main__" and __package__ in (None, ""):
     from audio.core import main
     sys.exit(main())
 
-from _common import IS_MACOS, IS_WINDOWS, setup_logging
-from ._types import OutputDevice  # noqa: F401  (re-exported for callers)
-
-log = logging.getLogger("audio")
+from _common import IS_WINDOWS, setup_logging
+from ._filter import OutputDevice, load_exclude_patterns
 
 if IS_WINDOWS:
     from . import _win as _backend
-elif IS_MACOS:
-    from . import _mac as _backend
 else:
-    _backend = None
+    from . import _mac as _backend
 
+log = logging.getLogger("audio")
 
-def _require_backend():
-    if _backend is None:
-        raise RuntimeError(f"audio: unsupported platform {sys.platform}")
-    return _backend
-
-
-# -------- public API (dispatched to the platform backend) ---------------
-
-def get_volume_pct() -> int | None:
-    return _backend.get_volume_pct() if _backend else None
-
-
-def get_mute() -> bool | None:
-    return _backend.get_mute() if _backend else None
-
-
-def set_volume_delta(delta_pct: int) -> int | None:
-    return _backend.set_volume_delta(delta_pct) if _backend else None
-
-
-def set_mute(muted: bool) -> bool | None:
-    return _backend.set_mute(muted) if _backend else None
+get_status = _backend.get_status
+set_volume_delta = _backend.set_volume_delta
 
 
 def toggle_mute() -> bool | None:
-    return _backend.toggle_mute() if _backend else None
-
-
-def get_default_device() -> OutputDevice | None:
-    return _backend.get_default_device() if _backend else None
+    cur = _backend.get_mute()
+    return None if cur is None else _backend.set_mute(not cur)
 
 
 def list_outputs(apply_filter: bool = False) -> list[OutputDevice]:
-    return _backend.list_outputs(apply_filter) if _backend else []
+    patterns = load_exclude_patterns() if apply_filter else []
+    return [d for d in _backend.list_outputs() if not any(p.search(d.name) for p in patterns)]
 
 
 def cycle_output() -> OutputDevice | None:
-    return _backend.cycle_output() if _backend else None
-
-
-def get_status() -> dict:
-    if _backend is None:
-        return {"volume": None, "mute": None, "device": None, "device_id": None}
-    return _backend.get_status()
+    """Advance to the next non-filtered active output device (wraps)."""
+    outputs = list_outputs(apply_filter=True)
+    if not outputs:
+        log.error("no outputs available%s", "" if IS_WINDOWS else " (is switchaudio-osx installed?)")
+        return None
+    cur = _backend.get_default_device()
+    ids = [d.id for d in outputs]
+    target = outputs[(ids.index(cur.id) + 1) % len(outputs) if cur and cur.id in ids else 0]
+    if not _backend.set_default(target):
+        return None
+    log.info("switched default output: %s -> %s", cur.name if cur else "?", target.name)
+    return target
 
 
 # -------- CLI ----------------------------------------------------------
@@ -92,10 +71,6 @@ def main() -> int:
     _, log_path = setup_logging("audio", "hardware-bar-audio.log")
     args = sys.argv[1:]
     log.info("launch argv=%s log=%s", args, log_path)
-
-    if _backend is None:
-        print(f"audio: unsupported platform {sys.platform}")
-        return 2
 
     if not args or args[0] in ("-h", "--help", "help"):
         print(__doc__)
@@ -109,10 +84,9 @@ def main() -> int:
         return 0
 
     if cmd == "--list":
-        all_outputs = list_outputs(apply_filter=False)
         included = {d.id for d in list_outputs(apply_filter=True)}
-        cur = get_default_device()
-        for d in all_outputs:
+        cur = _backend.get_default_device()
+        for d in list_outputs():
             here    = "*" if cur and cur.id == d.id else " "
             skipped = "  (filtered)" if d.id not in included else ""
             print(f" {here} {d.name}{skipped}")

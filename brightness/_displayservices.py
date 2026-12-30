@@ -119,24 +119,6 @@ def builtin_display_id() -> int | None:
     return None
 
 
-def online_external_count() -> int | None:
-    """Number of currently *connected* non-built-in displays (per CoreGraphics).
-
-    CoreGraphics is authoritative about what's physically attached; `m1ddc` can
-    keep listing a ghost entry for a display you just unplugged (it caches the
-    EDID/UUID). The Mac brightness backend caps the m1ddc list to this count so
-    a disconnected monitor stops showing up as a dead `BRI --` entry. Counts
-    connected-but-asleep (DPMS) displays as present. None if unavailable.
-    """
-    if not _AVAILABLE:
-        return None
-    count = ctypes.c_uint32(0)
-    ids = (ctypes.c_uint32 * 16)()
-    if _cg.CGGetOnlineDisplayList(16, ids, ctypes.byref(count)) != 0:
-        return None
-    return sum(1 for i in range(count.value) if not _cg.CGDisplayIsBuiltin(ids[i]))
-
-
 def get_brightness_pct(display_id: int) -> int | None:
     """Return 0-100 brightness for the given display id, or None on failure."""
     if not _AVAILABLE:

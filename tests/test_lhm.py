@@ -1,4 +1,4 @@
-"""Tests for the LibreHardwareMonitor JSON-tree parsing in bar/main.py.
+"""Tests for the LibreHardwareMonitor JSON-tree parsing in bar/model.py.
 
 These exercise the reverse-engineered shape of the LHM /data.json tree —
 the trickiest, most brittle parsing in the project — without needing LHM or
@@ -7,7 +7,7 @@ any hardware running.
 
 import unittest
 
-from bar.main import (
+from bar.model import (
     DISKS,
     _disk_subtree_sensors,
     _parse_lhm,

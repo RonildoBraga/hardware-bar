@@ -72,15 +72,3 @@ def set_state(enabled: bool) -> bool:
         log.info("Night Light %s -> %s", "on" if was_on else "off",
                  "on" if enabled else "off")
     return True
-
-
-def toggle() -> bool | None:
-    """Flip state. Returns the NEW state, or None on failure."""
-    cur = is_enabled()
-    if cur is None:
-        log.error("could not read current state")
-        return None
-    new = not cur
-    if not set_state(new):
-        return None
-    return new

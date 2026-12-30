@@ -1,19 +1,36 @@
-"""Tests for the SDR white-level <-> percent conversion in brightness/core.py.
+"""Tests for the SDR white-level <-> percent conversion in brightness/_scale.py.
 
 This is the math that maps a user-facing 0..100 brightness onto the HDR
 SDRWhiteLevel range; off-by-one or clamp regressions here are otherwise
 invisible until a dial press does the wrong thing on an HDR display.
 """
 
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
-from brightness.core import (
+from brightness import daemon
+from brightness._scale import (
     SDR_WL_MAX,
     SDR_WL_MIN,
     sdr_pct_to_wl,
     sdr_wl_to_pct,
 )
 from brightness.protocol import format_status, parse_status
+
+
+class DaemonTests(unittest.TestCase):
+    def test_hdr_adjust_clamps_and_reports_failure(self):
+        display = (SimpleNamespace(name="HDR"), None)
+        with (patch.object(daemon, "_displays", [display]), patch.object(daemon, "br") as backend):
+            backend.is_hdr_enabled.return_value = True
+            backend.get_sdr_white_level.return_value = sdr_pct_to_wl(98)
+            self.assertEqual(daemon.handle_adjust(0, 5), "ok hdr wl=6145->6250 pct=98->100")
+            backend.set_sdr_white_level.assert_called_once_with(display[0], SDR_WL_MAX)
+            backend.set_sdr_white_level.return_value = False
+            self.assertTrue(daemon.handle_adjust(0, -5).startswith("err"))
+            backend.get_sdr_white_level.return_value = SDR_WL_MIN
+            self.assertEqual(daemon.handle_adjust(0, -5), "ok noop hdr pct=0")
 
 
 class PctToWlTests(unittest.TestCase):

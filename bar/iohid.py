@@ -11,7 +11,7 @@ gauge battery` is the battery. We average the `tdie` set for a representative
 SoC temperature and the `NAND` set for SSD temperature.
 
 If anything is unavailable (non-Apple-Silicon, API change, PyObjC missing) the
-reader degrades to empty readings and the bar shows `--`.
+reader raises when created and the bar shows `--`.
 """
 
 from __future__ import annotations
@@ -35,14 +35,10 @@ class ThermalReader:
     """Caches the matched temperature services and re-reads them each tick."""
 
     def __init__(self) -> None:
-        self._ok = False
-        self._services_array = None
         self._services: list[tuple[int, str]] = []  # (service_ptr, name)
-        try:
-            self._setup()
-            self._ok = bool(self._services)
-        except Exception as e:  # pragma: no cover - platform dependent
-            log.debug("IOHID thermal reader unavailable: %s", e)
+        self._setup()
+        if not self._services:
+            raise RuntimeError("no temperature services")
 
     def _setup(self) -> None:
         import objc
@@ -50,7 +46,6 @@ class ThermalReader:
 
         self._iokit = ctypes.CDLL(_IOKIT)
         self._cf = ctypes.CDLL(_CF)
-        self._objc = objc
 
         for fn, res, args in [
             ("IOHIDEventSystemClientCreate", ctypes.c_void_p, [ctypes.c_void_p]),
@@ -85,7 +80,6 @@ class ThermalReader:
         services = self._iokit.IOHIDEventSystemClientCopyServices(client)
         if not services:
             raise RuntimeError("no temperature services")
-        self._services_array = services  # retain for our lifetime
         n = self._cf.CFArrayGetCount(services)
         for i in range(n):
             svc = self._cf.CFArrayGetValueAtIndex(services, i)
@@ -109,8 +103,6 @@ class ThermalReader:
 
     def read(self) -> dict[str, float | None]:
         """Return {'cpu_temp_c', 'ssd_temp_c'} — values None if unavailable."""
-        if not self._ok:
-            return {"cpu_temp_c": None, "ssd_temp_c": None}
         try:
             readings = self._read_all()
         except Exception as e:  # pragma: no cover

@@ -2,7 +2,7 @@
 
 Kept dependency-free (stdlib only) so importing it never drags in
 monitorcontrol/ctypes — the bar and client want the host/port and the status
-codec without the DDC/DisplayConfig machinery that lives in core.py.
+codec without the DDC/DisplayConfig machinery the daemon loads.
 """
 
 from __future__ import annotations

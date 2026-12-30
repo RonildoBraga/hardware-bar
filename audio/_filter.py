@@ -1,4 +1,4 @@
-"""Output-device filter file, shared by both platform backends.
+"""Output-device type and filter file, shared by both platform backends.
 
 `audio_filter.local.json` (gitignored, at project root) has an
 `exclude_patterns` list of regex strings matched case-insensitively against a
@@ -13,11 +13,17 @@ import json
 import logging
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 log = logging.getLogger("audio")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 FILTER_FILE = PROJECT_ROOT / "audio_filter.local.json"
+
+
+class OutputDevice(NamedTuple):
+    id:   str
+    name: str
 
 
 def load_exclude_patterns() -> list[re.Pattern[str]]:
