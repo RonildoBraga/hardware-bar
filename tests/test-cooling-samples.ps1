@@ -82,7 +82,7 @@ namespace HardwareBar.Cooling {
             Sample(7100); Sample(8100); Tick();
             Check(Status("Resuming") && CasePort.Written==1,"two readings insufficient");
             CasePort.BadPump=true; Sample(9100); Tick();
-            Check(Status("Resuming") && CasePort.Written==1,"no resume on a pump fault");
+            Check(Status("Check pump") && CasePort.Written==1,"a pump fault shows and blocks the resume");
             CasePort.BadPump=false; Sample(10100); Sample(11100); Tick();
             Check(Status("Resuming") && CasePort.Written==1,"recovery must be consecutive");
             Sample(12100); Tick();

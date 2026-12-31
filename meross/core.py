@@ -181,26 +181,13 @@ async def _do(action: str, name: Optional[str]) -> int:
             suffix = f"  ({watts:.1f}W)" if watts is not None else ""
             print(("on" if cur else "off") + suffix)
             return 0
-        if action == "on":
+        turn_on = action == "on" or (action == "toggle" and not target.is_on(channel=0))
+        if turn_on:
             await target.async_turn_on(channel=0)
-            print("on")
-            return 0
-        if action == "off":
+        else:
             await target.async_turn_off(channel=0)
-            print("off")
-            return 0
-        if action == "toggle":
-            cur = target.is_on(channel=0)
-            if cur:
-                await target.async_turn_off(channel=0)
-                print("off")
-            else:
-                await target.async_turn_on(channel=0)
-                print("on")
-            return 0
-
-        print(f"unknown action {action!r}")
-        return 2
+        print("on" if turn_on else "off")
+        return 0
     finally:
         try:
             manager.close()

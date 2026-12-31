@@ -1,8 +1,7 @@
 """macOS hardware-sensor backend for the bar.
 
 What's freely available (no privileges):
-    - psutil -> CPU %, (RAM/network/clock handled by the shared Poller)
-
+    - psutil -> CPU % (the shared Poller handles RAM and network)
     - IOHID and AppleSMC -> SoC, GPU and SSD temperatures, fan RPM
     - ioreg -> GPU activity, memory the GPU is using, SSD model
 
@@ -21,7 +20,9 @@ from pathlib import Path
 
 import psutil
 
+from .iohid import ThermalReader
 from .model import DiskReading, DiskSpec, Sample
+from .smc import FanReader, GpuTempReader
 
 log = logging.getLogger("bar")
 
@@ -50,28 +51,28 @@ def internal_disks() -> list[DiskSpec]:
     return [DiskSpec("SSD", str(model).strip(), nvme=True)]
 
 
+def _reader(cls):
+    """Create a sensor reader, or None where this Mac doesn't have the sensor."""
+    try:
+        return cls()
+    except Exception as e:
+        log.debug("%s unavailable: %s", cls.__name__, e)
+        return None
+
+
 class MacBackend:
     def __init__(self) -> None:
         # Prime psutil's internal "since last call" CPU counter so the first
         # populate() returns a real delta rather than 0/None.
-        try:
-            psutil.cpu_percent(interval=None)
-        except Exception:
-            pass
+        psutil.cpu_percent(interval=None)
         # In-process sensors (no sudo): SoC/SSD temps via IOHID, fan RPM via SMC.
-        self._thermals = _make_thermal_reader()
-        self._fans = _make_fan_reader()
-        self._gpu_temp = _make_gpu_temp_reader()
+        self._thermals = _reader(ThermalReader)
+        self._fans = _reader(FanReader)
+        self._gpu_temp = _reader(GpuTempReader)
         self._last_busy: tuple[float, float] | None = None
 
-    def read_cpu_pct(self) -> float | None:
-        try:
-            return psutil.cpu_percent(interval=None)
-        except Exception:
-            return None
-
     def populate(self, s: Sample) -> None:
-        s.cpu_pct = self.read_cpu_pct()
+        s.cpu_pct = psutil.cpu_percent(interval=None)
         s.disks = [DiskReading(label="SSD", activity_pct=self._disk_activity())]
         self._apply_thermals(s)
         self._apply_gpu(s)
@@ -145,35 +146,3 @@ class MacBackend:
             return json.loads(PM_FILE.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
-
-
-# -------- in-process sensor readers (lazy, degrade to None) --------------
-
-def _make_thermal_reader():
-    try:
-        from .iohid import ThermalReader
-        r = ThermalReader()
-        return r if r._ok else None
-    except Exception as e:
-        log.debug("thermal reader init failed: %s", e)
-        return None
-
-
-def _make_fan_reader():
-    try:
-        from .smc import FanReader
-        r = FanReader()
-        return r if r._ok else None
-    except Exception as e:
-        log.debug("fan reader init failed: %s", e)
-        return None
-
-
-def _make_gpu_temp_reader():
-    try:
-        from .smc import GpuTempReader
-        r = GpuTempReader()
-        return r if r._ok else None
-    except Exception as e:
-        log.debug("GPU temperature reader init failed: %s", e)
-        return None

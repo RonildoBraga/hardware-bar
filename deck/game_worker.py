@@ -10,7 +10,7 @@ import time
 
 import psutil
 
-from bar._pdh import HYPERVISOR_LOAD, Counters
+from bar._pdh import CPU_LOAD, Counters
 
 from .frames import Frames
 
@@ -35,28 +35,10 @@ def app_name(pid):
     return "" if name.lower() in EXCLUDED else name
 
 
-def physical_cores():
-    # SYSTEM_LOGICAL_PROCESSOR_INFORMATION on x64, one processor group.
-    class Info(c.Structure):
-        _fields_ = [("mask", c.c_size_t), ("relationship", c.c_uint32),
-                    ("payload", c.c_uint64 * 2)]
-
-    length = c.c_ulong()
-    query = c.windll.kernel32.GetLogicalProcessorInformation
-    query(None, c.byref(length))
-    info = (Info * (length.value // c.sizeof(Info)))()
-    if not query(info, c.byref(length)):
-        return []
-    return [[i for i in range(64) if entry.mask & (1 << i)]
-            for entry in info if entry.relationship == 0]
-
-
-def core_load(groups, counters):
+def core_load(counters):
+    """Each logical processor's load, as in Task Manager."""
     load, fallback = counters.read(), psutil.cpu_percent(percpu=True)
-    if None in load:
-        load = fallback
-    return [min(100, round(sum(load[i] for i in group) / len(group)))
-            for group in groups if group and max(group) < len(load)]
+    return [min(100, round(n)) for n in (fallback if None in load else load)]
 
 
 def frame_profile(app, refresh):
@@ -73,8 +55,7 @@ def monitor(stop, emit, reset=None):
     c.windll.kernel32.QueryPerformanceFrequency(c.byref(frequency))
     frames = Frames(frequency.value)
     buf = c.create_string_buffer(65536)
-    groups = physical_cores()
-    counters = Counters([HYPERVISOR_LOAD.format(f"Hv LP {i}") for i in range(psutil.cpu_count())])
+    counters = Counters([CPU_LOAD.format(f"0,{i}") for i in range(psutil.cpu_count())])
     psutil.cpu_percent(percpu=True)
     with os.add_dll_directory(str(sdk_dir)):
         sdk = c.CDLL(str(ROOT / "vendor/ct-frameview/ct-frameview.dll"))
@@ -108,7 +89,7 @@ def monitor(stop, emit, reset=None):
                 if now >= due:
                     stats = frames.snapshot(time.perf_counter(), simulator=simulator)
                     emit(dict(state="live" if stats else "waiting", target=target,
-                              app=app if stats else "", cores=core_load(groups, counters), **stats))
+                              app=app if stats else "", cores=core_load(counters), **stats))
                     due = now + .5
                 stop.wait(.05)
         finally:

@@ -15,60 +15,18 @@ from __future__ import annotations
 
 import logging
 import re
-import shutil
-import subprocess
 
-from ._filter import load_exclude_patterns
-from ._types import OutputDevice
+from _common import run_tool
+from ._filter import OutputDevice
 
 log = logging.getLogger("audio")
-
-_SWITCH_CANDIDATES = (
-    "SwitchAudioSource",
-    "/opt/homebrew/bin/SwitchAudioSource",
-    "/usr/local/bin/SwitchAudioSource",
-)
 
 _VOL_RE  = re.compile(r"output volume:(\d+)")
 _MUTE_RE = re.compile(r"output muted:(true|false)")
 
 
-# -------- subprocess helpers -------------------------------------------
-
 def _osascript(script: str) -> str | None:
-    try:
-        r = subprocess.run(["osascript", "-e", script],
-                           capture_output=True, text=True, timeout=3.0)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        log.debug("osascript failed: %s", e)
-        return None
-    if r.returncode != 0:
-        log.debug("osascript rc=%d stderr=%s", r.returncode, r.stderr.strip())
-        return None
-    return r.stdout.strip()
-
-
-def _switch_bin() -> str | None:
-    for cand in _SWITCH_CANDIDATES:
-        path = shutil.which(cand)
-        if path:
-            return path
-    return None
-
-
-def _switch(*args: str) -> str | None:
-    exe = _switch_bin()
-    if exe is None:
-        return None
-    try:
-        r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=3.0)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        log.debug("SwitchAudioSource %s failed: %s", args, e)
-        return None
-    if r.returncode != 0:
-        log.debug("SwitchAudioSource %s rc=%d stderr=%s", args, r.returncode, r.stderr.strip())
-        return None
-    return r.stdout.strip()
+    return run_tool("osascript", "-e", script)
 
 
 # -------- volume / mute ------------------------------------------------
@@ -88,16 +46,12 @@ def _settings() -> tuple[int | None, bool | None]:
     return vol, mute
 
 
-def get_volume_pct() -> int | None:
-    return _settings()[0]
-
-
 def get_mute() -> bool | None:
     return _settings()[1]
 
 
 def set_volume_delta(delta_pct: int) -> int | None:
-    cur = get_volume_pct()
+    cur = _settings()[0]
     if cur is None:
         return None
     new = max(0, min(100, cur + delta_pct))
@@ -115,57 +69,24 @@ def set_mute(muted: bool) -> bool | None:
     return muted
 
 
-def toggle_mute() -> bool | None:
-    cur = get_mute()
-    if cur is None:
-        return None
-    return set_mute(not cur)
-
-
 # -------- device enumeration + switching -------------------------------
 
 def get_default_device() -> OutputDevice | None:
-    name = _switch("-c", "-t", "output")
-    if not name:
-        return None
-    return OutputDevice(id=name, name=name)
+    name = run_tool("SwitchAudioSource", "-c", "-t", "output")
+    return OutputDevice(id=name, name=name) if name else None
 
 
-def list_outputs(apply_filter: bool = False) -> list[OutputDevice]:
-    out = _switch("-a", "-t", "output")
-    if out is None:
-        return []
-    patterns = load_exclude_patterns() if apply_filter else []
-    devices: list[OutputDevice] = []
-    for line in out.splitlines():
-        name = line.strip()
-        if not name:
-            continue
-        if patterns and any(p.search(name) for p in patterns):
-            continue
-        devices.append(OutputDevice(id=name, name=name))
-    return devices
+def list_outputs() -> list[OutputDevice]:
+    out = run_tool("SwitchAudioSource", "-a", "-t", "output") or ""
+    names = filter(None, map(str.strip, out.splitlines()))
+    return [OutputDevice(id=name, name=name) for name in names]
 
 
-def cycle_output() -> OutputDevice | None:
-    """Advance to the next non-filtered active output device (wraps)."""
-    outputs = list_outputs(apply_filter=True)
-    if not outputs:
-        log.error("no outputs available (is switchaudio-osx installed?)")
-        return None
-    cur = get_default_device()
-    target = outputs[0]
-    if cur is not None:
-        for i, d in enumerate(outputs):
-            if d.id == cur.id:
-                target = outputs[(i + 1) % len(outputs)]
-                break
-    if _switch("-s", target.name, "-t", "output") is not None:
-        log.info("switched default output: %s -> %s",
-                 cur.name if cur else "?", target.name)
-        return target
-    log.error("SwitchAudioSource set failed for %s", target.name)
-    return None
+def set_default(device: OutputDevice) -> bool:
+    if run_tool("SwitchAudioSource", "-s", device.name, "-t", "output") is None:
+        log.error("SwitchAudioSource set failed for %s", device.name)
+        return False
+    return True
 
 
 # -------- snapshot for bar ---------------------------------------------
@@ -173,9 +94,4 @@ def cycle_output() -> OutputDevice | None:
 def get_status() -> dict:
     vol, mute = _settings()
     dev = get_default_device()
-    return {
-        "volume":    vol,
-        "mute":      mute,
-        "device":    dev.name if dev else None,
-        "device_id": dev.id if dev else None,
-    }
+    return {"volume": vol, "mute": mute, "device": dev.name if dev else None}

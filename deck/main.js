@@ -193,8 +193,8 @@ async function session(device) {
     sample.volumePeek = !!sample.game && Date.now() < controls.volumeUntil
     // The side displays are shared. Only repaint them if a dial actually changes.
     if (previous !== page) last.center = last.knob = undefined
-    const preview = page.name === 'Charts' || page.name === 'System'
-    if (preview && (page.second || pages.detail || page.name === 'Charts') &&
+    const preview = page.name === 'System'
+    if (preview && (page.second || pages.detail) &&
         (previous !== page || sampleDue || !last.detail && pages.detail)) open = openCharts()
     last.detail = pages.detail
     const regions = [

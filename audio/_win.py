@@ -18,8 +18,7 @@ from pycaw.pycaw import (
     IMMDeviceEnumerator,
 )
 
-from ._filter import load_exclude_patterns
-from ._types import OutputDevice
+from ._filter import OutputDevice
 
 log = logging.getLogger("audio")
 
@@ -84,11 +83,6 @@ def _read_mute(ev) -> bool | None:
         return None
 
 
-def get_volume_pct() -> int | None:
-    _, ev = _endpoint_volume()
-    return _read_volume(ev)
-
-
 def get_mute() -> bool | None:
     _, ev = _endpoint_volume()
     return _read_mute(ev)
@@ -120,13 +114,6 @@ def set_mute(muted: bool) -> bool | None:
         return None
 
 
-def toggle_mute() -> bool | None:
-    cur = get_mute()
-    if cur is None:
-        return None
-    return set_mute(not cur)
-
-
 # -------- device enumeration + switching -------------------------------
 
 def get_default_device() -> OutputDevice | None:
@@ -148,7 +135,7 @@ def _enumerate_render_ids() -> list[str]:
     return [coll.Item(i).GetId() for i in range(coll.GetCount())]
 
 
-def list_outputs(apply_filter: bool = False) -> list[OutputDevice]:
+def list_outputs() -> list[OutputDevice]:
     try:
         render_ids = _enumerate_render_ids()
     except Exception as e:
@@ -156,50 +143,21 @@ def list_outputs(apply_filter: bool = False) -> list[OutputDevice]:
         return []
     by_id = {d.id: d for d in AudioUtilities.GetAllDevices()
              if d.state == AudioDeviceState.Active}
-    patterns = load_exclude_patterns() if apply_filter else []
-    out: list[OutputDevice] = []
-    for dev_id in render_ids:
-        d = by_id.get(dev_id)
-        if d is None:
-            continue
-        name = d.FriendlyName or "<unknown>"
-        if patterns and any(p.search(name) for p in patterns):
-            continue
-        out.append(OutputDevice(id=dev_id, name=name))
-    return out
+    return [OutputDevice(id=dev_id, name=by_id[dev_id].FriendlyName or "<unknown>")
+            for dev_id in render_ids if dev_id in by_id]
 
 
-def _set_default(device_id: str) -> bool:
+def set_default(device: OutputDevice) -> bool:
     try:
         pc = comtypes.CoCreateInstance(CLSID_PolicyConfigClient,
                                        IPolicyConfig, comtypes.CLSCTX_ALL)
         # Match Windows' own "Set as default" which writes all three roles.
         for role in (0, 1, 2):  # eConsole, eMultimedia, eCommunications
-            pc.SetDefaultEndpoint(device_id, role)
+            pc.SetDefaultEndpoint(device.id, role)
         return True
     except Exception as e:
         log.error("SetDefaultEndpoint failed: %s", e)
         return False
-
-
-def cycle_output() -> OutputDevice | None:
-    """Advance to the next non-filtered active render device (wraps)."""
-    outputs = list_outputs(apply_filter=True)
-    if not outputs:
-        log.error("no outputs available after filter")
-        return None
-    cur = get_default_device()
-    target = outputs[0]
-    if cur is not None:
-        for i, d in enumerate(outputs):
-            if d.id == cur.id:
-                target = outputs[(i + 1) % len(outputs)]
-                break
-    if _set_default(target.id):
-        log.info("switched default output: %s -> %s",
-                 cur.name if cur else "?", target.name)
-        return target
-    return None
 
 
 # -------- snapshot for bar ---------------------------------------------
@@ -209,16 +167,9 @@ def get_status() -> dict:
     # bar polls this every tick, so the previous 3x re-fetch was wasteful.
     spk, ev = _endpoint_volume()
     name: str | None = None
-    dev_id: str | None = None
     if spk is not None:
         try:
             name = spk.FriendlyName or "<unknown>"
-            dev_id = spk.id
         except Exception:
             pass
-    return {
-        "volume":    _read_volume(ev),
-        "mute":      _read_mute(ev),
-        "device":    name,
-        "device_id": dev_id,
-    }
+    return {"volume": _read_volume(ev), "mute": _read_mute(ev), "device": name}

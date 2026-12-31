@@ -1,4 +1,4 @@
-"""Tests for the Night Light CloudStore-blob manipulation in nightlight/core.py.
+"""Tests for the Night Light CloudStore-blob manipulation in nightlight/_blob.py.
 
 The blob layout is reverse-engineered and the on/off toggle threads a marker
 insert/remove + length-byte adjust + timestamp bump through it. These tests
@@ -8,7 +8,7 @@ touching the live registry.
 
 import unittest
 
-from nightlight.core import (
+from nightlight._blob import (
     ENABLE_MARKER,
     SENTINEL,
     _bump_timestamp,

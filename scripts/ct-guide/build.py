@@ -44,7 +44,6 @@ white = "#FFFFFF"
 mint = "#6EF2CA"
 pale = "#E9F6F4"
 muted = "#51697E"
-frost = "#EFF5F9"
 c = Canvas(str(out), pagesize=(W, H), pageCompression=1, invariant=1)
 c.setTitle("Loupedeck CT | Pages and shortcuts")
 c.setAuthor("Hardware Bar")

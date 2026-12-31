@@ -48,12 +48,12 @@ class PlatformTests(unittest.TestCase):
     def test_windows_storage_fallback_and_ct_sample(self):
         from bar import _win
 
-        with (patch.object(_win, "CpuCounters") as cpu,
+        with (patch.object(_win, "SystemCounters") as system,
               patch.object(_win, "NvmeSensors") as nvme,
               patch.object(_win.pynvml, "nvmlInit", side_effect=_win.pynvml.NVMLError(9))):
             backend = sensors.make_backend()
         self.assertIsInstance(backend, _win.WindowsBackend)
-        cpu.return_value.sample.return_value = (35.0, 4.3)
+        system.return_value.apply.side_effect = lambda s: s.__dict__.update(cpu_pct=35.0, cpu_clock_ghz=4.3)
         nvme.assert_called_once_with({"CT1000P2SSD8": "P2", "CT2000T500SSD8": "T500"})
         nvme.return_value.sample.return_value = {"P2": (41, None), "T500": (None, 0)}
         nvme.return_value.numbers = {"P2": 0, "T500": 3}
@@ -100,27 +100,48 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(charts.METRICS["cpu"].y_range, (0, 100))
 
     @unittest.skipUnless(IS_WINDOWS, "Windows sensors")
-    def test_cpu_load_prefers_hypervisor_and_clock_includes_turbo(self):
+    def test_readings_follow_task_manager(self):
         from bar import _win
+        from bar.model import Sample
         from deck.game_worker import core_load
 
-        counters = _win.CpuCounters()
-        with patch.object(counters, "_counters") as pdh:
-            pdh.read.return_value = [43.0, 25.0, 2100.0, 205.0]
-            busy, clock = counters.sample()
-            self.assertEqual(busy, 43)
-            self.assertAlmostEqual(clock, 4.305)
-            pdh.read.return_value = [None, 25.0, None, 205.0]
-            self.assertEqual(counters.sample(), (25, None))
-            pdh.read.return_value = [None] * 4
-            self.assertEqual(counters.sample(), (None, None))
+        system = _win.SystemCounters()
+        with patch.object(system, "_counters") as pdh:
+            gpu = {"pid_1_luid_0x0_0xA_phys_0_eng_0_engtype_3D": 30.0,
+                   "pid_2_luid_0x0_0xA_phys_0_eng_0_engtype_3D": 25.0,
+                   "pid_2_luid_0x0_0xA_phys_0_eng_1_engtype_Copy": 40.0}
+            pdh.read.return_value = [145.0, 2100.0, 205.0, gpu, {"a": 5 * 1024**3, "b": 0.0}]
+            s = Sample()
+            system.apply(s)
+            self.assertEqual((s.cpu_pct, s.gpu_pct, s.gpu_vram_used_gb), (100, 55, 5))
+            self.assertAlmostEqual(s.cpu_clock_ghz, 4.305)
+            for nvml, shown in ((60.0, 55), (98.0, 98)):  # 98: work in WSL
+                s = Sample(gpu_pct=nvml)
+                system.apply(s)
+                self.assertEqual(s.gpu_pct, shown)
+            pdh.read.return_value = [None] * 5
+            s = Sample(gpu_pct=12.0, gpu_vram_used_gb=3.0)
+            system.apply(s)
+            self.assertEqual((s.cpu_pct, s.cpu_clock_ghz, s.gpu_pct, s.gpu_vram_used_gb), (None, None, 12, 3))
 
-        with patch("deck.game_worker.psutil.cpu_percent", return_value=[10, 20, 30]):
+        with patch("deck.game_worker.psutil.cpu_percent", return_value=[10.4, 20.0]):
             pdh = Mock()
-            pdh.read.return_value = [40.0, 60.0, 101.0]
-            self.assertEqual(core_load([[0, 1], [2]], pdh), [50, 100])
-            pdh.read.return_value = [40.0, None, 90.0]
-            self.assertEqual(core_load([[0, 1], [2]], pdh), [15, 30])
+            pdh.read.return_value = [40.6, 190.0]
+            self.assertEqual(core_load(pdh), [41, 100])
+            pdh.read.return_value = [40.0, None]
+            self.assertEqual(core_load(pdh), [10, 20])
+
+    def test_network_counts_only_outside_traffic_in_bits(self):
+        outside, inside = ("Local Area Connection", "vEthernet (WSL)") if IS_WINDOWS else ("en0", "lo0")
+        traffic = [{outside: Mock(bytes_recv=down, bytes_sent=up), inside: Mock(bytes_recv=other, bytes_sent=other)}
+                   for down, up, other in ((0, 0, 0), (1_000_000, 125_000, 9e9))]
+        with (patch.object(main, "make_backend"), patch.object(main, "_poll_brightness", return_value=[]),
+              patch.object(main, "nightlight"), patch.object(main, "audio"),
+              patch.object(main, "time", Mock(monotonic=Mock(side_effect=[0, 1]))),
+              patch.object(main.psutil, "net_io_counters", side_effect=traffic)):
+            s = main.Poller().sample()
+        self.assertAlmostEqual(s.net_down_mbps, 8)
+        self.assertAlmostEqual(s.net_up_mbps, 1)
 
     @unittest.skipUnless(IS_WINDOWS, "Windows sensors")
     def test_missing_counters_read_as_none(self):
@@ -136,9 +157,8 @@ class PlatformTests(unittest.TestCase):
                   patch.object(main, "SingleInstance") as single,
                   patch.object(main, "PollWorker") as worker,
                   patch.object(main, "local_disks") as disks,
-                  patch.object(main, "_start_brightness") as brightness,
+                  patch("bar.deck.read_brightness") as brightness,
                   patch("bar.macwin.accessory_mode") as accessory,
-                  patch("bar.macwin.float_on_all_spaces") as floating,
                   patch.object(main, "Bar") as bar,
                   patch("bar.dashboard.Dashboard") as dashboard):
                 single.return_value.signal_existing.return_value = False
@@ -147,7 +167,6 @@ class PlatformTests(unittest.TestCase):
                 if "--classic" in args:
                     dashboard.assert_not_called()
                     bar.return_value.show.assert_called_once()
-                    floating.assert_called_once_with(bar.return_value)
                     return
                 bar.assert_not_called()
                 dashboard.assert_called_once_with(worker.return_value, disks.return_value)
@@ -198,9 +217,9 @@ class PlatformTests(unittest.TestCase):
     def test_mac_without_power_daemon_keeps_thermal_readings(self):
         from bar import _mac
 
-        with (patch.object(_mac, "_make_thermal_reader") as thermal,
-              patch.object(_mac, "_make_gpu_temp_reader") as gpu_temp,
-              patch.object(_mac, "_make_fan_reader") as fans):
+        with (patch.object(_mac, "ThermalReader") as thermal,
+              patch.object(_mac, "GpuTempReader") as gpu_temp,
+              patch.object(_mac, "FanReader") as fans):
             backend = sensors.make_backend()
         self.assertIsInstance(backend, _mac.MacBackend)
         thermal.return_value.read.return_value = {"cpu_temp_c": 55, "ssd_temp_c": 36}

@@ -16,41 +16,15 @@ degradation as a missing registry key on Windows.
 from __future__ import annotations
 
 import logging
-import shutil
-import subprocess
+
+from _common import run_tool
 
 log = logging.getLogger("nightlight")
-
-# brew installs to /opt/homebrew/bin (Apple Silicon) or /usr/local/bin (Intel).
-_SEARCH = ("nightlight", "/opt/homebrew/bin/nightlight", "/usr/local/bin/nightlight")
-
-
-def _bin() -> str | None:
-    for cand in _SEARCH:
-        path = shutil.which(cand) or (cand if cand.startswith("/") and shutil.os.path.exists(cand) else None)
-        if path:
-            return path
-    return None
-
-
-def _run(*args: str) -> str | None:
-    exe = _bin()
-    if exe is None:
-        return None
-    try:
-        r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=3.0)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        log.debug("nightlight %s failed: %s", args, e)
-        return None
-    if r.returncode != 0:
-        log.debug("nightlight %s rc=%d stderr=%s", args, r.returncode, r.stderr.strip())
-        return None
-    return r.stdout.strip()
 
 
 def is_enabled() -> bool | None:
     """Current Night Shift state, or None if the `nightlight` tool is absent."""
-    out = _run("status")
+    out = run_tool("nightlight", "status")
     if out is None:
         return None
     low = out.lower()
@@ -64,21 +38,8 @@ def is_enabled() -> bool | None:
 
 def set_state(enabled: bool) -> bool:
     """Turn Night Shift on/off. Returns True on success."""
-    out = _run("on" if enabled else "off")
-    if out is None:
+    if run_tool("nightlight", "on" if enabled else "off") is None:
         log.error("nightlight tool unavailable or failed")
         return False
     log.info("Night Shift -> %s", "on" if enabled else "off")
     return True
-
-
-def toggle() -> bool | None:
-    """Flip state. Returns the NEW state, or None on failure."""
-    cur = is_enabled()
-    if cur is None:
-        log.error("could not read current state (is `nightlight` installed?)")
-        return None
-    new = not cur
-    if not set_state(new):
-        return None
-    return new

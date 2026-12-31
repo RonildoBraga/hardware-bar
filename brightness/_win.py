@@ -15,9 +15,7 @@ import logging
 from ctypes import wintypes
 from typing import NamedTuple, Optional
 
-from monitorcontrol import get_monitors, Monitor, VCPError
-
-from ._scale import HdrAdjust, sdr_pct_to_wl, sdr_wl_to_pct
+from monitorcontrol import get_monitors, Monitor
 
 log = logging.getLogger("brightness")
 
@@ -225,17 +223,6 @@ def set_sdr_white_level(target: DisplayTarget, level: int) -> bool:
 # -------- Mapping monitorcontrol index <-> DisplayTarget -----------------
 
 
-def compute_hdr_adjust(target: DisplayTarget, delta: int) -> HdrAdjust:
-    """Read the current HDR SDR-white-level for `target` and compute where a
-    signed `delta` (in percent) lands. Shared by the offline CLI (adjust)
-    and the daemon so the clamp + percent<->white-level mapping lives once."""
-    cur_wl = get_sdr_white_level(target)
-    cur_pct = sdr_wl_to_pct(cur_wl)
-    new_pct = max(0, min(100, cur_pct + delta))
-    new_wl = sdr_pct_to_wl(new_pct)
-    return HdrAdjust(cur_wl, new_wl, cur_pct, new_pct)
-
-
 def _monitor_name(m: Monitor) -> str:
     """Best-effort model name from monitorcontrol. Returns '' if unavailable."""
     try:
@@ -289,60 +276,3 @@ def build_display_index() -> list[tuple[DisplayTarget, Optional[Monitor]]]:
             used_mc.add(mi)
 
     return results
-
-
-# -------- Public operations ---------------------------------------------
-
-
-def list_displays() -> int:
-    rows = build_display_index()
-    print(f"Found {len(rows)} display(s) (indexed in Windows display order):\n")
-    for i, (t, m) in enumerate(rows):
-        hdr = is_hdr_enabled(t)
-        print(f"[{i}] {t.name}   HDR={'ON' if hdr else 'off'}")
-        if m is not None:
-            try:
-                with m:
-                    b = m.get_luminance()
-                    print(f"     DDC/CI brightness: {b}")
-            except VCPError as e:
-                print(f"     DDC/CI: not available ({e})")
-        else:
-            print("     DDC/CI: no matching monitorcontrol entry")
-        if hdr:
-            wl = get_sdr_white_level(t)
-            print(f"     SDR white level: {wl}  (~{sdr_wl_to_pct(wl)}% on 0-100 scale)")
-    return 0
-
-
-def adjust(index: int, delta: int) -> int:
-    rows = build_display_index()
-    if index < 0 or index >= len(rows):
-        log.error("invalid display index %d (valid: 0..%d)", index, len(rows) - 1)
-        return 2
-    target, m = rows[index]
-    hdr_on = is_hdr_enabled(target)
-    log.info("adjust: index=%d display=%s hdr=%s delta=%+d",
-             index, target.name, hdr_on, delta)
-
-    if hdr_on:
-        adj = compute_hdr_adjust(target, delta)
-        ok = set_sdr_white_level(target, adj.new_wl)
-        log.info("  HDR path: sdr_wl %d -> %d (%d%% -> %d%%)  result=%s",
-                 adj.cur_wl, adj.new_wl, adj.cur_pct, adj.new_pct, "ok" if ok else "FAILED")
-        return 0 if ok else 1
-
-    # SDR path: DDC/CI
-    if m is None:
-        log.error("  SDR path: no DDC/CI device available for this display")
-        return 1
-    try:
-        with m:
-            cur = m.get_luminance()
-            new = max(0, min(100, cur + delta))
-            m.set_luminance(new)
-            log.info("  SDR path: DDC/CI brightness %d -> %d", cur, new)
-            return 0
-    except VCPError as e:
-        log.error("  SDR path: DDC/CI error: %s", e)
-        return 1

@@ -123,11 +123,15 @@ def start_at_login():
         set_running(True)
     except OSError:
         log.exception("Could not start CT bridge")
+    read_brightness()
+
+
+def read_brightness():
+    """Have the brightness client start its daemon, so the Display card has a reading."""
     try:
-        # The existing client starts the daemon on demand if it isn't running.
         subprocess.Popen(
             [sys.executable, "-m", "brightness.client", "--cmd", "status"],
             cwd=ROOT.parent, **background(),
         )
     except OSError:
-        log.exception("Could not query brightness at sign-in")
+        logging.getLogger("bar").exception("Could not start the brightness daemon")

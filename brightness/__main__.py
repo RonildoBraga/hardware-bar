@@ -1,5 +1,5 @@
 import sys
 
-from .core import main
+from .client import main
 
 sys.exit(main())

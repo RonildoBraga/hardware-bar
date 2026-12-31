@@ -63,7 +63,8 @@ or arbitrary output value. The HTTP server only serves sensor data via
   checks the chip mode after release.
 * Late readings, a dropped link or a choice made before readings are ready
   release the fan and hold the profile for up to 60 seconds. It resumes only
-  after three healthy samples with a live link. Boost never resumes. Choosing
+  after three healthy samples with a live link. A fan or pump fault shows
+  ahead of the "Resuming" status. Boost never resumes. Choosing
   Auto, sleep, shutdown and any fan, pump, output or ownership fault clear the
   held profile. Selections are never saved to disk.
 * `FanWatch.cs` runs in a child process while a profile is in use. It saves
@@ -140,6 +141,8 @@ Use the same shutdown steps before restoring files to
 configuration together. Restart monitoring and verify fresh readings and
 automatic fan response.
 
+* `vendor/lhm-rollback-ct-cooling7/` restores the build that hid a fan or pump
+  fault behind "Resuming" for up to a minute.
 * `vendor/lhm-rollback-ct-cooling6/` restores the build with the louder Quiet
   and Balanced curves.
 * `vendor/lhm-rollback-ct-cooling5/` restores the build that lowered a manual

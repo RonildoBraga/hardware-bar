@@ -1,14 +1,14 @@
-"""brightness_client.py — tiny TCP client Loupedeck calls.
+"""Tiny TCP client the Loupedeck calls.
 
-Sends one command to brightness_daemon.py and exits. Kept minimal so the
+Sends one command to brightness/daemon.py and exits. Kept minimal so the
 Python cold-start dominates per-tick latency (~100ms) instead of doing any
 real work here.
 
 Usage:
-    brightness_client.py <idx> <delta>
-    brightness_client.py --list
-    brightness_client.py --ping
-    brightness_client.py --cmd "<raw command>"
+    python -m brightness.client <idx> <delta>
+    python -m brightness.client --list
+    python -m brightness.client --ping
+    python -m brightness.client --cmd "<raw command>"
 """
 
 from __future__ import annotations
@@ -83,9 +83,9 @@ def _wait_for_daemon(timeout_s: float = 6.0) -> bool:
 
 def main() -> int:
     args = sys.argv[1:]
-    if not args:
+    if not args or args[0] in ("-h", "--help", "help"):
         print(__doc__)
-        return 2
+        return 0 if args else 2
     if args[0] == "--list":
         cmd = "list"
     elif args[0] == "--ping":
@@ -95,7 +95,7 @@ def main() -> int:
     elif len(args) == 2:
         cmd = f"adjust {args[0]} {args[1]}"
     else:
-        print("usage: brightness_client.py <idx> <delta> | --list | --ping | --cmd <raw>")
+        print("usage: python -m brightness.client <idx> <delta> | --list | --ping | --cmd <raw>")
         return 2
 
     rc, reply = send(cmd)

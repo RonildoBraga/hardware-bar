@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import logging
 import socket
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -25,27 +24,16 @@ import psutil
 
 import audio
 import nightlight
-from PyQt6.QtCore import Qt, QTimer, QPoint, QObject, QThread, pyqtSignal, pyqtSlot, QMetaObject
-from PyQt6.QtGui import QAction, QFont, QFontDatabase
-from PyQt6.QtWidgets import QApplication, QLabel, QMenu, QWidget, QHBoxLayout
+from PyQt6.QtCore import Qt, QTimer, QObject, QThread, pyqtSignal, pyqtSlot, QMetaObject
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import QApplication, QLabel, QHBoxLayout
 
-from _common import (
-    IS_MACOS, IS_WINDOWS, SingleInstance, colored, fmt as _fmt, load_window_pos,
-    publish_sample, save_window_pos,
-)
-from brightness.protocol import HOST as BRIGHTNESS_HOST, PORT as BRIGHTNESS_PORT, parse_status
-
-# Data model + LHM parsing live in bar.model (pure, importable on any OS).
-# Re-export these names for existing callers of bar.main.
-from bar.model import (  # noqa: F401
-    DISKS,
-    DiskReading,
-    Sample,
-    _disk_subtree_sensors,
-    _parse_lhm,
-    _parse_lhm_value,
-)
+from _common import IS_MACOS, IS_WINDOWS, SingleInstance, colored, fmt as _fmt, publish_sample
+from bar import deck
+from bar.model import Sample
 from bar.sensors import local_disks, make_backend
+from bar.window import MONO, FloatingWindow
+from brightness.protocol import HOST as BRIGHTNESS_HOST, PORT as BRIGHTNESS_PORT, parse_status
 
 REFRESH_MS = 1000
 CONFIG_FILE = Path(__file__).resolve().parent.parent / "config.local.json"
@@ -76,13 +64,13 @@ COLOR_DEFAULT = "#e6e6e6"
 
 
 def _net_totals() -> tuple[int, int]:
-    """Bytes received and sent. macOS counts traffic within the Mac too; skip it."""
-    if IS_MACOS:
-        nics = [n for name, n in psutil.net_io_counters(pernic=True).items()
-                if not name.startswith("lo")]
-        return sum(n.bytes_recv for n in nics), sum(n.bytes_sent for n in nics)
-    total = psutil.net_io_counters()
-    return total.bytes_recv, total.bytes_sent
+    """Bytes received and sent, without traffic that stays inside this computer.
+
+    vEthernet adapters carry Hyper-V, WSL and Docker traffic. Task Manager hides them.
+    """
+    nics = [n for name, n in psutil.net_io_counters(pernic=True).items()
+            if not name.lower().startswith(("loopback", "vethernet") if IS_WINDOWS else "lo")]
+    return sum(n.bytes_recv for n in nics), sum(n.bytes_sent for n in nics)
 
 
 class Poller:
@@ -112,8 +100,8 @@ class Poller:
             now = time.monotonic()
             cur = _net_totals()
             dt = max(now - self._last_net_t, 1e-6)
-            s.net_down_mbps = (cur[0] - self._last_net[0]) / dt / 1024**2
-            s.net_up_mbps = (cur[1] - self._last_net[1]) / dt / 1024**2
+            s.net_down_mbps = (cur[0] - self._last_net[0]) * 8 / dt / 1e6
+            s.net_up_mbps = (cur[1] - self._last_net[1]) * 8 / dt / 1e6
             self._last_net, self._last_net_t = cur, now
         except Exception:
             pass
@@ -167,143 +155,74 @@ def _abbreviate_device(name: str, max_len: int = 16) -> str:
     return name if len(name) <= max_len else name[:max_len - 1] + "…"
 
 
-def _color_for(key: str, val: float | None) -> str:
-    if val is None:
-        return COLOR_DEFAULT
-    for threshold, color in THRESHOLDS.get(key, []):
-        if val >= threshold:
-            return color
-    return COLOR_DEFAULT
-
-
-def _colored(text: str, color: str) -> str:
-    return colored(text, color, COLOR_DEFAULT)
+def _colored(text: str, key: str, val: float | None) -> str:
+    """Color a value that has reached one of its thresholds."""
+    for threshold, color in THRESHOLDS[key]:
+        if val is not None and val >= threshold:
+            return colored(text, color)
+    return text
 
 
 def render(s: Sample) -> str:
     """Render the bar as HTML so values can be individually coloured by threshold."""
-    # CPU group.
-    cpu_parts = [
-        "CPU",
-        _colored(_fmt(s.cpu_pct, "%"), _color_for("cpu_pct", s.cpu_pct)),
-    ]
+    def level(key: str, val: float | None, unit: str) -> str:
+        return _colored(_fmt(val, unit), key, val)
+
+    cpu = ["CPU", level("cpu_pct", s.cpu_pct, "%")]
     if s.cpu_clock_ghz is not None:
-        cpu_parts.append(f"{s.cpu_clock_ghz:.1f}G")
-    cpu_parts.extend([
-        _colored(_fmt(s.cpu_temp_c, "°C"), _color_for("cpu_temp_c", s.cpu_temp_c)),
-        _fmt(s.cpu_power_w, "W"),
-    ])
+        cpu.append(f"{s.cpu_clock_ghz:.1f}G")
+    cpu += [level("cpu_temp_c", s.cpu_temp_c, "°C"), _fmt(s.cpu_power_w, "W")]
+    sections = [cpu]
 
-    # GPU group. Apple Silicon is a unified SoC: no dedicated VRAM, and the GPU
-    # shares the CPU's die (so a "GPU temp" just duplicates the CPU temp). On
-    # macOS we therefore show only the meaningful signals — load% and power —
-    # and hide the group entirely when there's no GPU data (e.g. the
-    # powermetrics daemon isn't installed). Windows keeps the discrete GPU's
-    # full readout (load, clock, temp, VRAM, power).
-    gpu_sections: list[str] = []
+    # An Apple GPU shares the CPU's die and memory, so show only its load and
+    # power there, and only the ones that are known.
     if IS_MACOS:
-        if s.gpu_pct is not None or s.gpu_power_w is not None:
-            gpu_parts = ["GPU"]
-            if s.gpu_pct is not None:
-                gpu_parts.append(_colored(_fmt(s.gpu_pct, "%"), _color_for("gpu_pct", s.gpu_pct)))
-            if s.gpu_power_w is not None:
-                gpu_parts.append(_fmt(s.gpu_power_w, "W"))
-            gpu_sections.append(" ".join(gpu_parts))
+        gpu = []
+        if s.gpu_pct is not None:
+            gpu.append(level("gpu_pct", s.gpu_pct, "%"))
+        if s.gpu_power_w is not None:
+            gpu.append(_fmt(s.gpu_power_w, "W"))
     else:
-        gpu_parts = [
-            "GPU",
-            _colored(_fmt(s.gpu_pct, "%"), _color_for("gpu_pct", s.gpu_pct)),
-        ]
+        gpu = [level("gpu_pct", s.gpu_pct, "%")]
         if s.gpu_clock_ghz is not None:
-            gpu_parts.append(f"{s.gpu_clock_ghz:.1f}G")
-        gpu_parts.append(_colored(_fmt(s.gpu_temp_c, "°C"), _color_for("gpu_temp_c", s.gpu_temp_c)))
+            gpu.append(f"{s.gpu_clock_ghz:.1f}G")
+        gpu.append(level("gpu_temp_c", s.gpu_temp_c, "°C"))
         if s.gpu_vram_used_gb is not None and s.gpu_vram_total_gb is not None:
-            gpu_parts.append(f"{s.gpu_vram_used_gb:.1f}/{s.gpu_vram_total_gb:.0f}G")
-        gpu_parts.append(_fmt(s.gpu_power_w, "W"))
-        gpu_sections.append(" ".join(gpu_parts))
+            gpu.append(f"{s.gpu_vram_used_gb:.1f}/{s.gpu_vram_total_gb:.0f}G")
+        gpu.append(_fmt(s.gpu_power_w, "W"))
+    if gpu:
+        sections.append(["GPU", *gpu])
 
-    # RAM
-    if s.ram_used_gb is not None and s.ram_total_gb is not None:
-        ram_pct = 100 * s.ram_used_gb / s.ram_total_gb if s.ram_total_gb else None
-        ram_text = f"{s.ram_used_gb:.1f}/{s.ram_total_gb:.0f}G"
-        ram = "RAM " + _colored(ram_text, _color_for("ram_pct", ram_pct))
-    else:
-        ram = "RAM --"
+    ram = "--"
+    if s.ram_used_gb is not None and s.ram_total_gb:
+        ram = _colored(f"{s.ram_used_gb:.1f}/{s.ram_total_gb:.0f}G", "ram_pct",
+                       100 * s.ram_used_gb / s.ram_total_gb)
+    sections.append(["RAM", ram])
+    sections.append([f"NET ↓{_fmt(s.net_down_mbps, 'M', 1)} ↑{_fmt(s.net_up_mbps, 'M', 1)}"])
 
-    # Disks — per drive: label, temp, activity% (LHM "Total Activity" = disk busy time)
-    disk_groups: list[str] = []
-    for reading in s.disks or []:
-        temp_fmt = _fmt(reading.temp_c, "°C")
-        act_fmt  = _fmt(reading.activity_pct, "%")
-        parts = [
-            reading.label,
-            _colored(temp_fmt, _color_for("disk_temp_c", reading.temp_c)),
-            _colored(act_fmt,  _color_for("disk_activity", reading.activity_pct)),
-        ]
-        disk_groups.append(" ".join(parts))
-
-    # Network
-    net = f"NET ↓{_fmt(s.net_down_mbps, 'M', 1)} ↑{_fmt(s.net_up_mbps, 'M', 1)}"
-
-    # Brightness — one % per display in BRIGHTNESS_DISPLAY_ORDER. Any indices
-    # not covered by the order list fall back to daemon order at the end.
-    bri_sections: list[str] = []
     if s.brightness_pcts:
-        order = [i for i in BRIGHTNESS_DISPLAY_ORDER if i < len(s.brightness_pcts)]
-        order += [i for i in range(len(s.brightness_pcts)) if i not in order]
-        vals = [f"{s.brightness_pcts[i]}%" if s.brightness_pcts[i] is not None else "--"
-                for i in order]
-        bri_sections.append("BRI " + " ".join(vals))
-
-    # Night Light / Night Shift — warm colour when on to echo the actual tint
-    nl_sections: list[str] = []
-    if s.nightlight_on is not None:
-        if s.nightlight_on:
-            nl_sections.append("NL " + _colored("on", "#ffcc44"))
-        else:
-            nl_sections.append("NL off")
-
-    # Audio — VOL % (red if muted) and OUT <device name abbreviated>
-    audio_sections: list[str] = []
+        # Displays the order list doesn't mention follow in daemon order.
+        count = range(len(s.brightness_pcts))
+        order = [i for i in BRIGHTNESS_DISPLAY_ORDER if i in count]
+        order += [i for i in count if i not in order]
+        sections.append(["BRI", *("--" if s.brightness_pcts[i] is None else f"{s.brightness_pcts[i]}%"
+                                  for i in order)])
+    if s.nightlight_on is not None:  # a warm color when on, like the tint itself
+        sections.append(["NL", colored("on", "#ffcc44") if s.nightlight_on else "off"])
     if s.volume_pct is not None:
-        if s.volume_muted:
-            audio_sections.append("VOL " + _colored("MUTE", "#ff5555"))
-        else:
-            audio_sections.append(f"VOL {s.volume_pct}%")
+        sections.append(["VOL", colored("MUTE", "#ff5555") if s.volume_muted else f"{s.volume_pct}%"])
     if s.audio_device:
-        audio_sections.append(f"OUT {_abbreviate_device(s.audio_device)}")
-
-    # AIO pump
-    aio_sections: list[str] = []
+        sections.append(["OUT", _abbreviate_device(s.audio_device)])
     if s.aio_rpm is not None:
-        aio_sections.append(f"AIO {s.aio_rpm:.0f}rpm")
-
-    # Case fans — plain RPMs (no #N prefix since there's only one in most configs)
-    fan_sections: list[str] = []
+        sections.append([f"AIO {s.aio_rpm:.0f}rpm"])
     if s.case_fans:
-        rpm_texts = [f"{rpm:.0f}" if rpm is not None else "--" for _, rpm in s.case_fans]
-        fan_sections.append("FAN " + " ".join(rpm_texts))
-
-    # GPU fan — sits next to the case fans
-    gpu_fan_sections: list[str] = []
+        sections.append(["FAN", *("--" if rpm is None else f"{rpm:.0f}" for _, rpm in s.case_fans)])
     if s.gpu_fan_rpm is not None:
-        gpu_fan_sections.append(f"GPU-FAN {s.gpu_fan_rpm:.0f}rpm")
-
-    # Order: CPU, GPU, RAM, NET, BRI, NL, VOL, OUT, AIO, FAN, GPU-FAN, disks
-    sections = [
-        " ".join(cpu_parts),
-        *gpu_sections,
-        ram,
-        net,
-        *bri_sections,
-        *nl_sections,
-        *audio_sections,
-        *aio_sections,
-        *fan_sections,
-        *gpu_fan_sections,
-        *disk_groups,
-    ]
-    return "&nbsp;&nbsp;&nbsp;".join(sections)
+        sections.append([f"GPU-FAN {s.gpu_fan_rpm:.0f}rpm"])
+    for disk in s.disks or []:
+        sections.append([disk.label, level("disk_temp_c", disk.temp_c, "°C"),
+                         level("disk_activity", disk.activity_pct, "%")])
+    return "&nbsp;&nbsp;&nbsp;".join(map(" ".join, sections))
 
 
 class PollWorker(QObject):
@@ -317,10 +236,7 @@ class PollWorker(QObject):
     def __init__(self) -> None:
         super().__init__()
         self._poller: Poller | None = None
-        self._profiles = None
-        if IS_WINDOWS or IS_MACOS:
-            from bar.deck import Profiles
-            self._profiles = Profiles()
+        self._profiles = deck.Profiles()
         self._timer: QTimer | None = None
 
     @pyqtSlot()
@@ -338,46 +254,25 @@ class PollWorker(QObject):
 
     def _poll(self) -> None:
         sample = self._poller.sample()
-        if self._profiles is not None:
-            sample.ct_profile = self._profiles.current()
+        sample.ct_profile = self._profiles.current()
         publish_sample(sample)  # off-thread file write so bar.charts can subscribe
         self.sampled.emit(sample)
 
 
-class Bar(QWidget):
+class Bar(FloatingWindow):
     def __init__(self) -> None:
-        super().__init__()
-        # Qt.Tool keeps the bar out of the Windows taskbar, but on macOS a Tool
-        # window is a utility panel that auto-hides whenever its app isn't
-        # frontmost — useless for an always-on widget. So drop Tool on macOS
-        # and instead make the app a background "accessory" (no Dock icon, no
-        # menu bar, doesn't deactivate the widget) via _macos_accessory_mode().
-        flags = (
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
-        )
-        if not IS_MACOS:
-            flags |= Qt.WindowType.Tool  # no taskbar entry (Windows)
-        self.setWindowFlags(flags)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-
-        self._drag_offset: QPoint | None = None
+        super().__init__(CONFIG_FILE)
         # While True, keep the bar pinned flush to the top-right corner as its
         # width changes (content/platform-dependent). Cleared once the user
         # drags it somewhere, or if a saved position is loaded.
-        self._auto_position = True
+        self._auto_position = not CONFIG_FILE.exists()
 
         self.label = QLabel("initializing…")
         self.label.setTextFormat(Qt.TextFormat.RichText)
         # Rich-text QLabel intercepts mouse events; make it transparent to them
         # so drag (press/move/release) reaches the parent Bar widget.
         self.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        font_family = (
-            "Cascadia Mono" if "Cascadia Mono" in QFontDatabase.families()
-            else "Menlo" if "Menlo" in QFontDatabase.families()
-            else "Consolas"
-        )
-        self.label.setFont(QFont(font_family, 10))
+        self.label.setFont(QFont(MONO, 10))
         self.label.setStyleSheet(
             "background: rgba(20, 20, 22, 200);"
             f"color: {COLOR_DEFAULT};"
@@ -389,7 +284,11 @@ class Bar(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.label)
 
-        self._load_position()
+        self.adjustSize()
+        if self._auto_position:
+            self._pin_top_right()
+        else:
+            self.load_position()
 
         # Poll on a worker thread so blocking I/O can't freeze the UI.
         self._poll_thread = QThread(self)
@@ -416,9 +315,6 @@ class Bar(QWidget):
             return
         area = screen.availableGeometry()
         x = max(area.left(), area.right() - self.width() - 5)
-        log.debug("pin: area=(%d,%d,%d,%d) width=%d -> move(%d,%d)",
-                  area.x(), area.y(), area.width(), area.height(),
-                  self.width(), x, area.top() + 8)
         self.move(x, area.top() + 8)
 
     def shutdown(self) -> None:
@@ -429,55 +325,9 @@ class Bar(QWidget):
         self._poll_thread.quit()
         self._poll_thread.wait(2000)
 
-    # -- drag --
-    def mousePressEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._drag_offset = event.globalPosition().toPoint() - self.pos()
-
-    def mouseMoveEvent(self, event) -> None:
-        if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
-            self.move(event.globalPosition().toPoint() - self._drag_offset)
-
     def mouseReleaseEvent(self, event) -> None:
-        self._drag_offset = None
+        super().mouseReleaseEvent(event)
         self._auto_position = False  # user chose a spot; stop auto-pinning
-        self._save_position()
-
-    # -- right-click exit --
-    def contextMenuEvent(self, event) -> None:
-        menu = QMenu(self)
-        quit_action = QAction("Exit", self)
-        quit_action.triggered.connect(QApplication.quit)
-        menu.addAction(quit_action)
-        menu.exec(event.globalPos())
-
-    # -- position persistence --
-    def _save_position(self) -> None:
-        save_window_pos(CONFIG_FILE, self)
-
-    def _load_position(self) -> None:
-        # A saved position wins and disables auto-pinning; otherwise default to
-        # the top-right corner and keep it pinned there as the width settles.
-        if CONFIG_FILE.exists():
-            self._auto_position = False
-            screen = QApplication.primaryScreen().availableGeometry()
-            load_window_pos(CONFIG_FILE, self, (screen.right() - 620, screen.top() + 8))
-        else:
-            self._auto_position = True
-            self.adjustSize()
-            self._pin_top_right()
-
-
-def _start_brightness() -> None:
-    """Have the brightness client start its daemon, so the Display card has a reading."""
-    try:
-        subprocess.Popen(
-            [sys.executable, "-m", "brightness.client", "--cmd", "status"],
-            cwd=CONFIG_FILE.parent, stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-    except OSError:
-        log.exception("could not start the brightness daemon")
 
 
 def main() -> int:
@@ -492,7 +342,7 @@ def main() -> int:
     if single.signal_existing(b"ping" if startup else b"close"):
         return 0
 
-    classic = "--classic" in sys.argv or not (IS_WINDOWS or IS_MACOS)
+    classic = "--classic" in sys.argv
     if classic:
         bar = Bar()
         single.become_primary(bar.close)
@@ -503,11 +353,8 @@ def main() -> int:
         single.become_primary(bar.toggle, toggle_only=True)
         # Both CT launch modes already requested brightness in start_at_login().
         if IS_MACOS and not startup and "--ct" not in sys.argv:
-            _start_brightness()
+            deck.read_brightness()
     app.aboutToQuit.connect(bar.shutdown)
     if not startup or classic:
         bar.show()
-    if IS_MACOS and classic:
-        from bar.macwin import float_on_all_spaces
-        float_on_all_spaces(bar)  # status level, visible across Spaces
     return app.exec()

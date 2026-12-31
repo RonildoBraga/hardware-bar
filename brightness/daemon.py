@@ -1,4 +1,4 @@
-"""brightness_daemon.py — long-running brightness adjuster.
+"""Long-running brightness adjuster.
 
 Listens on 127.0.0.1:48736 and accepts one command per connection:
 
@@ -9,7 +9,7 @@ Listens on 127.0.0.1:48736 and accepts one command per connection:
     ping                   -> "pong"
     quit                   -> shut down cleanly
 
-Pairs with brightness_client.py (the thing Loupedeck calls). Keeps the
+Pairs with brightness/client.py (the thing Loupedeck calls). Keeps the
 DisplayConfig and monitorcontrol state in memory so dial ticks don't pay
 the ~500ms Python-startup + DDC-scan cost each time.
 """
@@ -20,15 +20,16 @@ import logging
 import socket
 import sys
 import threading
-from pathlib import Path
 from typing import Optional
 
-if __name__ == "__main__" and __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from _common import setup_logging
-from . import core as br  # reuse the existing helpers
+from _common import IS_WINDOWS, setup_logging
+from ._scale import sdr_pct_to_wl, sdr_wl_to_pct
 from .protocol import HOST, PORT, format_status
+
+if IS_WINDOWS:
+    from . import _win as br
+else:
+    from . import _mac as br
 
 log = logging.getLogger("brightness-daemon")
 
@@ -74,17 +75,18 @@ def handle_adjust(index: int, delta: int) -> str:
     hdr_on = br.is_hdr_enabled(target)
 
     if hdr_on:
-        a = br.compute_hdr_adjust(target, delta)
-        if a.new_wl == a.cur_wl:
-            log.info("adjust[%d] %s hdr +%d noop (at %s)", index, target.name,
-                     delta, "max" if a.new_pct >= 100 else ("min" if a.new_pct <= 0 else f"{a.cur_pct}%"))
-            return f"ok noop hdr pct={a.cur_pct}"
-        ok = br.set_sdr_white_level(target, a.new_wl)
-        log.info("adjust[%d] %s hdr wl %d->%d (%d%%->%d%%) %s",
-                 index, target.name, a.cur_wl, a.new_wl, a.cur_pct, a.new_pct,
-                 "ok" if ok else "FAILED")
-        return (f"ok hdr wl={a.cur_wl}->{a.new_wl} pct={a.cur_pct}->{a.new_pct}"
-                if ok else f"err set_sdr_white_level failed ({a.cur_wl}->{a.new_wl})")
+        cur_wl = br.get_sdr_white_level(target)
+        cur_pct = sdr_wl_to_pct(cur_wl)
+        new_pct = max(0, min(100, cur_pct + delta))
+        new_wl = sdr_pct_to_wl(new_pct)
+        if new_wl == cur_wl:
+            log.info("adjust[%d] %s hdr %+d noop (at %d%%)", index, target.name, delta, cur_pct)
+            return f"ok noop hdr pct={cur_pct}"
+        ok = br.set_sdr_white_level(target, new_wl)
+        log.info("adjust[%d] %s hdr wl %d->%d (%d%%->%d%%) %s", index, target.name,
+                 cur_wl, new_wl, cur_pct, new_pct, "ok" if ok else "FAILED")
+        return (f"ok hdr wl={cur_wl}->{new_wl} pct={cur_pct}->{new_pct}"
+                if ok else f"err set_sdr_white_level failed ({cur_wl}->{new_wl})")
 
     # SDR / DDC path
     if m is None:
@@ -119,7 +121,7 @@ def handle_status() -> str:
     pairs: list[tuple[int, int | None]] = []
     for i, (t, _) in enumerate(rows):
         if br.is_hdr_enabled(t):
-            pairs.append((i, br.sdr_wl_to_pct(br.get_sdr_white_level(t))))
+            pairs.append((i, sdr_wl_to_pct(br.get_sdr_white_level(t))))
         else:
             pairs.append((i, cache.get(i)))
     return format_status(pairs) if pairs else "-"
@@ -141,7 +143,7 @@ def handle_list() -> str:
             parts.append("ddc=none")
         if hdr:
             wl = br.get_sdr_white_level(t)
-            parts.append(f"wl={wl} pct={br.sdr_wl_to_pct(wl)}")
+            parts.append(f"wl={wl} pct={sdr_wl_to_pct(wl)}")
         out.append(" ".join(parts))
     out.append("")  # blank line marks end of output
     return "\n".join(out)

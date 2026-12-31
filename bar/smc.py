@@ -9,7 +9,7 @@ On Apple Silicon these return IEEE-754 floats (`flt ` type); older Macs use the
 The same service carries the GPU die sensors, which IOHID does not name.
 
 Pure ctypes; no root required. Any failure (non-Apple SMC, struct mismatch,
-API change) degrades to an empty fan list and the bar hides the FAN field.
+API change) raises when the reader is created, and the bar hides the field.
 """
 
 from __future__ import annotations
@@ -61,20 +61,8 @@ class _SMCKeyData(ctypes.Structure):
     ]
 
 
-def _fourcc(s: str) -> int:
-    b = s.encode("ascii")
-    return (b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]
-
-
-def _type_str(dtype: int) -> str:
-    return bytes([(dtype >> 24) & 0xFF, (dtype >> 16) & 0xFF,
-                  (dtype >> 8) & 0xFF, dtype & 0xFF]).decode("ascii", "replace")
-
-
 class _Smc:
     """One open connection to the AppleSMC service."""
-
-    _conn = None
 
     def _open(self) -> None:
         self._iokit = ctypes.CDLL(_IOKIT)
@@ -117,7 +105,7 @@ class _Smc:
     def _read_key(self, key: str) -> float | None:
         # 1) key info (size + type)
         info_in = _SMCKeyData()
-        info_in.key = _fourcc(key)
+        info_in.key = int.from_bytes(key.encode(), "big")
         info_in.data8 = bytes([_SMC_CMD_READ_KEYINFO])
         info = self._call(info_in)
         size = info.keyInfo.dataSize
@@ -126,13 +114,19 @@ class _Smc:
             return None
         # 2) read bytes
         read_in = _SMCKeyData()
-        read_in.key = _fourcc(key)
+        read_in.key = int.from_bytes(key.encode(), "big")
         read_in.data8 = bytes([_SMC_CMD_READ_BYTES])
         read_in.keyInfo.dataSize = size
         read_in.keyInfo.dataType = dtype
         out = self._call(read_in)
         raw = bytes(out.bytes[:size])
-        return _decode(raw, _type_str(dtype))
+        return _decode(raw, dtype.to_bytes(4, "big").decode("latin-1"))
+
+    def _try_key(self, key: str) -> float | None:
+        try:
+            return self._read_key(key)
+        except RuntimeError:
+            return None
 
     def _key_at(self, index: int) -> str:
         query = _SMCKeyData()
@@ -143,17 +137,11 @@ class _Smc:
 
 class FanReader(_Smc):
     def __init__(self) -> None:
-        self._ok = False
-        self._n_fans = 0
-        self._max: dict[int, float] = {}
-        try:
-            self._open()
-            self._n_fans = int(self._read_key("FNum") or 0)
-            self._ok = self._n_fans > 0
-            for i in range(self._n_fans):
-                self._max[i] = self._read_key(f"F{i}Mx") or 0.0
-        except Exception as e:  # pragma: no cover - platform dependent
-            log.debug("SMC fan reader unavailable: %s", e)
+        self._open()
+        self._n_fans = int(self._read_key("FNum") or 0)
+        if not self._n_fans:
+            raise RuntimeError("no fans")
+        self._max = {i: self._try_key(f"F{i}Mx") for i in range(self._n_fans)}
 
     def percent(self, fan: int, rpm: float) -> float | None:
         """Fan speed as a share of its maximum, or None if the maximum is unknown."""
@@ -161,18 +149,9 @@ class FanReader(_Smc):
         return min(100.0, 100.0 * rpm / top) if top else None
 
     def read_rpms(self) -> list[float]:
-        """Return actual RPM for each fan (skips fans reading 0/None)."""
-        if not self._ok:
-            return []
-        rpms: list[float] = []
-        for i in range(self._n_fans):
-            try:
-                v = self._read_key(f"F{i}Ac")
-            except Exception:
-                v = None
-            if v is not None:
-                rpms.append(v)
-        return rpms
+        """Return actual RPM for each fan (skips fans that can't be read)."""
+        rpms = (self._try_key(f"F{i}Ac") for i in range(self._n_fans))
+        return [rpm for rpm in rpms if rpm is not None]
 
 
 class GpuTempReader(_Smc):
@@ -183,42 +162,28 @@ class GpuTempReader(_Smc):
     """
 
     def __init__(self) -> None:
+        self._open()
         self._keys: list[str] = []
         try:
-            self._open()
             for i in range(int(self._read_key("#KEY") or 0)):
                 key = self._key_at(i)
                 if key.startswith("Tg"):
                     self._keys.append(key)
-        except Exception as e:  # pragma: no cover - platform dependent
-            log.debug("SMC GPU temperature unavailable: %s", e)
-        self._ok = bool(self._keys)
+        except RuntimeError as e:
+            log.debug("SMC key list ended early: %s", e)
+        if not self._keys:
+            raise RuntimeError("no GPU temperature sensors")
 
     def read(self) -> float | None:
-        values = []
-        for key in self._keys:
-            try:
-                value = self._read_key(key)
-            except Exception:
-                continue
-            if value is not None and 10 < value < 130:  # skip idle and unused sensors
-                values.append(value)
+        values = [v for v in map(self._try_key, self._keys)
+                  if v is not None and 10 < v < 130]  # skip idle and unused sensors
         return statistics.median(values) if values else None
 
 
 def _decode(raw: bytes, dtype: str) -> float | None:
     dtype = dtype.rstrip("\x00 ")
-    try:
-        if dtype in ("flt", "fp"):
-            if len(raw) >= 4:
-                return struct.unpack("<f", raw[:4])[0]
-        if dtype == "fpe2" and len(raw) >= 2:  # big-endian fixed point, 2 frac bits
-            return struct.unpack(">H", raw[:2])[0] / 4.0
-        if dtype in ("ui8", "ui16", "ui32"):
-            return float(int.from_bytes(raw, "big"))
-        # FNum on Apple Silicon often comes back as a small int — try big-endian.
-        if raw:
-            return float(int.from_bytes(raw, "big"))
-    except Exception:
-        return None
-    return None
+    if dtype in ("flt", "fp") and len(raw) >= 4:
+        return struct.unpack("<f", raw[:4])[0]
+    if dtype == "fpe2" and len(raw) >= 2:  # big-endian fixed point, 2 frac bits
+        return struct.unpack(">H", raw[:2])[0] / 4.0
+    return float(int.from_bytes(raw, "big")) if raw else None

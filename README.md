@@ -2,10 +2,10 @@
 
 Hardware Bar displays live hardware readings on Windows and Apple Silicon Macs.
 Both start with the same dashboard, opened from the Windows tray or the macOS
-menu bar, and both drive the Loupedeck CT directly over USB. Both platforms include live charts,
+menu bar, and both drive the Loupedeck CT directly over USB. Both include live charts,
 display brightness, audio and blue-light controls.
 
-The current stable milestone is [`ct-stable-v3`](#restore-the-stable-ct-setup).
+The current stable milestone is [`ct-stable-v4`](#restore-the-stable-ct-setup).
 The [CT quick guide](output/pdf/Loupedeck%20CT%20-%20Quick%20Guide.pdf)
 covers the four pages, charts, shortcuts and tiling controls.
 
@@ -13,7 +13,7 @@ covers the four pages, charts, shortcuts and tiling controls.
 
 | Capability                        | Windows                                   | macOS (Apple Silicon)                                  |
 |-----------------------------------|-------------------------------------------|--------------------------------------------------------|
-| CPU % · clock · RAM · network     | psutil + PDH Hyper-V, Processor Information | psutil                                                 |
+| CPU % · clock · RAM · network     | psutil + PDH, as in Task Manager            | psutil                                                 |
 | Volume · mute                     | pycaw (IAudioEndpointVolume)              | `osascript` (always available)                         |
 | Audio output switching            | IPolicyConfig COM                         | `SwitchAudioSource` (brew)                             |
 | Blue-light toggle                 | Night Light (registry blob)               | Night Shift (`nightlight` CLI, brew)                   |
@@ -25,13 +25,7 @@ covers the four pages, charts, shortcuts and tiling controls.
 | GPU temperature                   | pynvml                                    | AppleSMC, median of undocumented GPU sensors (**no sudo**) |
 | Disk activity                     | LibreHardwareMonitor and Windows NVMe sensors | psutil, share of time the SSD is busy              |
 | CPU/GPU power · macOS clocks      | pynvml + LibreHardwareMonitor             | `powermetrics` privileged daemon (one-time sudo install) |
-| Smart plugs (Meross) · LAN scan   | cloud / mDNS+SSDP (cross-platform)        | same                                                   |
-
-The architecture: each capability module exposes a stable public API and dispatches to a
-`_win.py` / `_mac.py` backend. The bar's hardware sensors sit behind `bar/sensors.py`
-(`WindowsBackend` / `MacBackend`). Pure logic that the tests pin — the LHM JSON parser
-(`bar/model.py`), the Night Light blob codec (`nightlight/_blob.py`), and the SDR
-white-level math (`brightness/_scale.py`) — is platform-free and runs everywhere.
+| Smart plugs (Meross)              | cloud                                     | same                                                   |
 
 ## First-time setup — Windows
 
@@ -45,7 +39,7 @@ python -m venv .venv
 The following setup uses Python 3.13.
 
 ```
-cd ~/Developer/mac-bar
+cd ~/Developer/hardware-bar
 python3.13 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
@@ -161,8 +155,8 @@ The shortcuts are in `deck/mac.json`. Check `$TMPDIR/hardware-bar-ct-session.log
 the connection log. For foreground diagnostics with the bridge stopped, run
 `node deck/main.js --trace`.
 
-To use the official Loupedeck software instead, point each command at the venv Python
-with the project root as working directory, or at the wrappers in `scripts/launchers/mac/`.
+To use the official Loupedeck software instead, see
+[Tools and official Loupedeck bindings](#tools-and-official-loupedeck-bindings).
 
 ## Direct USB control for Loupedeck CT on Windows
 
@@ -370,10 +364,13 @@ to return. System sensors continue without frame data.
 - **VRAM** shows usage in GB and as a percentage of graphics memory.
   The meter turns amber at 80% and pink at 90%. Tap for used, free and total
   memory alongside system RAM. These thresholds are usage indicators.
-- **CPU load** is the share of time the cores are busy, from 0 to 100%,
-  including work in WSL and Docker. Task Manager usually reads higher because
-  it also counts turbo speed.
-  Tap for clock, temperature, peak watts and per-core loads (grouped above 16 cores).
+- **CPU load, CPU clock, GPU load, VRAM, RAM, disk activity and network** match
+  Task Manager's Performance page, apart from refresh timing. Its CPU load also
+  counts turbo speed, so it can show 100% while some cores are still free.
+  GPU work in WSL or Docker is hidden from Windows' counters, so then the GPU
+  load comes from NVIDIA and can differ from Task Manager by a few points.
+  Tap the CPU card for clock, temperature, peak watts and the load of each thread
+  (grouped above 20 threads).
   GPU details include fan speed, temperature, clock and peak watts.
 
 The bridge starts a separate worker only on this page. It reads NVIDIA
@@ -454,14 +451,15 @@ Escape. Shortcuts go to the focused app and depend on its bindings. The bridge
 skips key and scroll events while a keyboard modifier is held. USB reconnects do not replay
 inputs.
 
-The official bindings below can be used
+The [official bindings](#tools-and-official-loupedeck-bindings) can be used
 when the USB bridge is stopped.
 
 ### Restore the stable CT setup
 
-The annotated tag `ct-stable-v3` includes the four-page CT layout, Gaming,
+The annotated tag `ct-stable-v4` includes the four-page CT layout, Gaming,
 Tiling, the Windows cooling controller source, and the
 [quick guide](output/pdf/Loupedeck%20CT%20-%20Quick%20Guide.pdf).
+`ct-stable-v3` is the four-page layout before the Mac dashboard was merged.
 `ct-stable-v2` is the Windows and macOS merge before the cooling controller.
 `ct-stable-v1` is the earlier Windows sign-in milestone.
 
@@ -469,11 +467,11 @@ Tiling, the Windows cooling controller source, and the
    so windows return to their original positions. Stop the bridge
    with `.\deck\control.ps1 Stop`, then choose **Quit hardware monitor** in the
    tray menu.
-2. Check the local tag with `git show --no-patch ct-stable-v3`. If the tag is
-   published and missing locally, run `git fetch origin tag ct-stable-v3`.
+2. Check the local tag with `git show --no-patch ct-stable-v4`. If the tag is
+   published and missing locally, run `git fetch origin tag ct-stable-v4`.
    Save any local work and check `git status`. Move any `deck/config.local.json`
    override aside so the saved `deck/defaults.json` takes effect.
-3. With a clean working tree, run `git switch -c restore-ct-stable-v3 ct-stable-v3`
+3. With a clean working tree, run `git switch -c restore-ct-stable-v4 ct-stable-v4`
    from the project root. Use a new branch name if that branch already exists.
 4. Follow the Windows setup, run `npm --prefix deck ci` and retain or rebuild
    the FrameView DLL. The Git tag does not include local binaries, credentials
@@ -563,10 +561,8 @@ above). The brightness daemon needs nothing — the client spawns it via
 `pythonw -m brightness.daemon` on demand. Both auto-launch paths are
 idempotent: if the service is already running, nothing extra happens.
 
-The legacy Startup-folder installers
-(`install-bar-autostart.*`, `install-brightness-daemon-autostart.*`) are kept
-in `scripts/install/` for anyone who wants the old login-start behaviour back;
-pass `-Uninstall` to remove a shortcut they previously installed.
+Older versions could also add Startup shortcuts for the bar and the brightness
+daemon. If you have one, delete it from the folder that `shell:startup` opens.
 
 ## Run / usage
 
@@ -587,224 +583,79 @@ scripts\launchers\run.bat       # or: .venv\Scripts\pythonw.exe -m bar
 - After quitting the dashboard, run `.venv\Scripts\pythonw.exe -m bar --classic`
   to use the original single-line bar. Its position stays in `config.local.json`.
 
-## Brightness control
+## Tools and official Loupedeck bindings
 
-Per-monitor brightness for a mixed HDR/SDR setup. HDR displays use Windows'
-`SDRWhiteLevel` API (DDC/CI brightness is ignored by HDR firmware); SDR displays
-use DDC/CI via `monitorcontrol`.
+The dashboard and the CT bridge use the tools below, and each one also runs on
+its own. To bind one in the official Loupedeck software, set the program to
+`.venv\Scripts\pythonw.exe` (`.venv/bin/python` on a Mac), the working directory
+to the project root and the arguments to:
 
-A tiny daemon holds display state in memory so Loupedeck dial ticks don't pay
-Python startup + DDC enumeration every time.
+| Control | Arguments |
+|---|---|
+| Brightness | `-m brightness.client <display> <+/- percent>` |
+| Volume, mute, next output | `-m audio --vol +5`, `-m audio --mute`, `-m audio --cycle` |
+| Night Light | `-m nightlight --toggle` |
+| Smart plug | `-m meross --toggle <name>` |
+| Live chart | `-m bar.charts <metric>` |
+| Smart plug power chart | `-m meross.chart` |
 
-### Loupedeck wiring
+If a binding has no working directory field, use the full path of the file, such
+as `C:\...\hardware-bar\bar\charts.py cpu` or `...\audio\core.py --mute`.
 
-Point each dial CW/CCW event at `pythonw.exe` directly — bypassing any `.bat`
-avoids the `cmd.exe` console flash on every tick:
+On Windows, run a tool with `python.exe` instead of `pythonw.exe` to see its
+output, and with `--help` for its other commands. Logs are in `%TEMP%`
+(`$TMPDIR` on a Mac) as `hardware-bar-<tool>.log`.
 
-```
-File: C:\Users\ronildo\Developer\hardware-bar\.venv\Scripts\pythonw.exe
-Args: -m brightness.client <idx> <delta>
-Working dir: C:\Users\ronildo\Developer\hardware-bar
-```
+### Brightness
 
-The **Working dir must be the project root** for `-m` imports to resolve.
+HDR displays use Windows' `SDRWhiteLevel` API because their firmware ignores
+DDC/CI brightness. SDR displays use DDC/CI. A small daemon keeps the display
+state in memory so each dial tick is quick. The client starts it when needed.
 
-Indices match `python -m brightness.client --list` (Windows display-config order;
-on this machine: `0=KAMN49QDQUCLA, 1=Smart TV, 2=Cintiq 16`). The bar's `BRI`
-field is reordered independently via `BRIGHTNESS_DISPLAY_ORDER` in `bar/main.py`.
+`python -m brightness.client --list` shows the display numbers. On the Windows
+PC they are `0=KAMN49QDQUCLA, 1=Smart TV, 2=Cintiq 16`. The order in the classic
+bar is separate, in `BRIGHTNESS_DISPLAY_ORDER` in `bar/main.py`. To run the
+daemon in the foreground, use `python -m brightness.daemon`.
 
-### Handy commands
+### Night Light
 
-```powershell
-.\.venv\Scripts\python.exe -m brightness.client --ping    # is daemon alive?
-.\.venv\Scripts\python.exe -m brightness.client --list    # what does it see?
-.\.venv\Scripts\python.exe -m brightness.client 0 +5      # manual adjust
-.\.venv\Scripts\python.exe -m brightness --list           # offline list (no daemon)
-.\scripts\launchers\brightness-daemon-debug.bat           # run daemon in foreground
-Get-Content $env:TEMP\hardware-bar-brightness-daemon.log -Tail 20 -Wait
-```
+Windows has no command for Night Light, so the tool edits the registry value
+the settings service watches. `nightlight/_win.py` and `_blob.py` document its path and layout.
 
-## Night Light toggle
+### Audio outputs
 
-Windows 11's Night Light has no CLI, so the `nightlight` package flips a
-2-byte marker inside the CloudStore registry blob the settings service
-watches (and adjusts the preceding length byte + varint timestamp so
-the display broker re-reads the state). No daemon — the cost is just
-Python cold-start per press, which is fine for a button.
-
-The exact registry path and blob layout are documented in
-`nightlight/core.py`'s module docstring, since they vary across Windows
-builds and older articles reference stale paths.
-
-### Loupedeck wiring
-
-```
-File: C:\Users\ronildo\Developer\hardware-bar\.venv\Scripts\pythonw.exe
-Args: -m nightlight --toggle
-Working dir: C:\Users\ronildo\Developer\hardware-bar
-```
-
-### Handy commands
-
-```powershell
-.\.venv\Scripts\python.exe -m nightlight --status    # on | off | unknown
-.\.venv\Scripts\python.exe -m nightlight --toggle
-.\.venv\Scripts\python.exe -m nightlight --on
-.\.venv\Scripts\python.exe -m nightlight --off
-.\scripts\launchers\nightlight-debug.bat --toggle    # visible console
-Get-Content $env:TEMP\hardware-bar-nightlight.log -Tail 20 -Wait
-```
-
-The bar's `NL` field reads the same registry blob every tick and shows
-`NL on` (warm orange) or `NL off`.
-
-## Audio (volume, mute, output device cycling)
-
-Master volume and mute via pycaw (IAudioEndpointVolume); default-output
-switching via the undocumented `IPolicyConfig` COM interface. Cycling
-rotates through active render endpoints in Windows' enumeration order,
-skipping anything matching `audio_filter.local.json` (gitignored, at
-project root). No daemon — COM calls are sub-millisecond.
-
-### Loupedeck wiring
-
-```
-Volume up:    Args: -m audio --vol +5
-Volume down:  Args: -m audio --vol -5
-Mute toggle:  Args: -m audio --mute
-Cycle output: Args: -m audio --cycle
-```
-(File = `pythonw.exe`, Working dir = project root, same as brightness.)
-
-### Filter file (optional)
-
-Drop a file called `audio_filter.local.json` in the project root with:
+To skip outputs when cycling, create `audio_filter.local.json` in the project
+root. The patterns are case-insensitive regular expressions.
 
 ```json
-{
-  "exclude_patterns": [
-    "HDMI",
-    "NVIDIA"
-  ]
-}
+{ "exclude_patterns": ["HDMI", "NVIDIA"] }
 ```
 
-Patterns are case-insensitive regex matched against the FriendlyName.
-Devices matching any pattern are skipped by `--cycle` but still listed
-by `--list`.
+### Smart plugs (Meross)
 
-### Handy commands
-
-```powershell
-.\.venv\Scripts\python.exe -m audio --status    # vol=88% device=Smart TV ...
-.\.venv\Scripts\python.exe -m audio --list      # all active outputs, * marks default
-.\.venv\Scripts\python.exe -m audio --vol +5
-.\.venv\Scripts\python.exe -m audio --mute
-.\.venv\Scripts\python.exe -m audio --cycle
-.\scripts\launchers\audio-debug.bat --list      # visible console
-Get-Content $env:TEMP\hardware-bar-audio.log -Tail 20 -Wait
-```
-
-The bar's `VOL` field shows `VOL 88%` (or `VOL MUTE` in red when muted),
-and `OUT` shows the current device name with the driver suffix stripped.
-
-## Smart plugs (Meross)
-
-Control Meross Wi-Fi smart plugs (and anything else in your Meross account)
-via the `meross_iot` Python library. Authenticates to the Meross cloud
-once with your account credentials, caches the resulting token, and talks
-to the plugs over Meross's MQTT broker. Works for this ExpressVPN-router
-network where multicast/LAN-local discovery is suppressed — control traffic
-is cloud-routed, not LAN-broadcast.
-
-### One-time credentials
-
-Create `meross_creds.local.json` at the project root (gitignored):
+Plugs are controlled through the Meross cloud, so this works on networks that
+block local discovery. Create `meross_creds.local.json` in the project root with
+the Meross app's sign-in. Git ignores it.
 
 ```json
-{
-  "email": "you@example.com",
-  "password": "your-meross-app-password",
-  "api_base_url": null
-}
+{ "email": "you@example.com", "password": "your-meross-app-password" }
 ```
 
-Use the same email + password you log in to the Meross app with.
-`api_base_url` can stay `null` — the code defaults to the Asia-Pacific
-endpoint for Australia; Meross auto-redirects regardless.
+The first command signs in and saves a token in `meross_token.local.json`. Later
+commands take 300 to 500 ms. `python -m meross --list` shows each plug's name,
+state and power. Names are not case-sensitive.
 
-On first run the code logs in via HTTPS, saves the resulting token to
-`meross_token.local.json` (also gitignored), and re-uses it on every
-subsequent call so the slow login only happens once.
+`python -m meross.chart` shows each plug's power over the last 20 minutes, the
+total and the top three. It reads the plugs every 10 seconds and adds each
+reading to `.charts/meross-energy.csv`.
 
-### Loupedeck wiring
+### Live charts
 
-```
-File: C:\Users\ronildo\Developer\hardware-bar\.venv\Scripts\pythonw.exe
-Args: C:\Users\ronildo\Developer\hardware-bar\meross\core.py --toggle Dehumidifier
-```
-
-Names are matched case-insensitively against the names shown in the Meross
-app (not the router dashboard). Use `--list` to confirm the exact strings.
-
-### Handy commands
-
-```powershell
-.\.venv\Scripts\python.exe -m meross --list                 # all plugs, with on/off + power
-.\.venv\Scripts\python.exe -m meross --status Dehumidifier
-.\.venv\Scripts\python.exe -m meross --on     Dehumidifier
-.\.venv\Scripts\python.exe -m meross --off    Dehumidifier
-.\.venv\Scripts\python.exe -m meross --toggle Dehumidifier
-.\scripts\launchers\meross-debug.bat --list                 # visible console
-Get-Content $env:TEMP\hardware-bar-meross.log -Tail 20 -Wait
-```
-
-Latency budget: first cold call ~1-2s (HTTP login + MQTT connect).
-Subsequent calls ~300-500ms (cached token, only MQTT connect). If this
-becomes uncomfortable for rapid buttons, we can add a daemon like
-`brightness/daemon.py` that keeps MQTT open; start without one.
-
-### Live energy chart
-
-`python -m meross.chart` opens a stacked-area window showing per-plug
-power draw over the last 20 minutes. Each device is a coloured band;
-the top edge of the stack is the total draw; a text header shows
-live TOTAL and top-3 consumers.
-
-```
-File: C:\Users\ronildo\Developer\hardware-bar\.venv\Scripts\pythonw.exe
-Args: -m meross.chart
-Working dir: C:\Users\ronildo\Developer\hardware-bar
-```
-
-Architecture: background asyncio thread keeps the Meross MQTT
-connection open and polls all `ElectricityMixin` devices in parallel
-every 10 s (`POLL_INTERVAL_S`). Qt timer at 1 Hz repaints from the
-shared buffer. Each sample is also appended to `.charts/meross-energy
-.csv` for later analysis (ISO timestamp, device name, watts).
-
-Launching it while already open closes the existing window, same
-single-instance toggle pattern as the other charts.
-
-## Live charts
-
-Per-metric live history plots (`bar.charts`), toggled from a Loupedeck key.
-Each metric gets its own `pyqtgraph` window that stays on top; a second press
-on the same Loupedeck key closes it (single-instance via `QLocalServer`).
-
-```
-File: C:\Users\ronildo\Developer\hardware-bar\.venv\Scripts\pythonw.exe
-Args: -m bar.charts <metric>
-Working dir: C:\Users\ronildo\Developer\hardware-bar
-```
-
-Supported metric names: keys of `METRICS` in `bar/charts.py` (e.g. `cpu`,
-`cpu-temp`, `gpu`, `gpu-temp`, `ram`, `vram`, `disk`, `disk-temps`, `net`,
-`cpu-gpu`, `temps`). Window positions persist under `.charts/`
-(gitignored). Log at `%TEMP%\hardware-bar-charts.log`.
-
-On macOS the `vram` chart shows how much of the Mac's shared memory the GPU is
-using, the disk charts track the single internal SSD, and the RAM range follows installed memory.
+The metrics are `cpu`, `cpu-temp`, `gpu`, `gpu-temp`, `cpu-gpu`, `ram`, `vram`,
+`disk`, `disk-temps`, `net` and `temps`. Opening a chart again closes it, and so
+does Esc. Each window's position is saved in `.charts/`. On a Mac, `vram` shows how
+much of the shared memory the GPU is using, and the disk charts follow the
+internal SSD.
 
 ## Development checks
 
@@ -834,7 +685,7 @@ Platform backends are split into `_win.py` / `_mac.py` behind each module's
 `_scale.py`, `model.py`) so the unit tests run on any OS.
 
 ```
-hardware-bar/  (cloned as mac-bar/ on macOS)
+hardware-bar/
 ├── README.md
 ├── requirements.txt                          env-marker deps (Windows vs macOS)
 ├── _common.py                                shared helpers + IS_WINDOWS/IS_MACOS flags
@@ -857,11 +708,12 @@ hardware-bar/  (cloned as mac-bar/ on macOS)
 │   ├── iohid.py                               SoC/SSD temperature sensors (macOS, no sudo)
 │   ├── smc.py                                 AppleSMC fan RPM and GPU temperature (macOS, no sudo)
 │   ├── macwin.py                              macOS accessory mode + all-Spaces floating
+│   ├── window.py                              frameless window shared by the bar and charts
 │   └── charts.py                              `python -m bar.charts <metric>`
 │
 ├── brightness/                                per-monitor brightness control
-│   ├── __main__.py                            `python -m brightness` (offline CLI)
-│   ├── core.py                                platform dispatcher + offline CLI
+│   ├── __main__.py                            `python -m brightness` (same as the client)
+│   ├── core.py                                runs the client for older bindings
 │   ├── _scale.py                              SDR white-level <-> percent math (pure, tested)
 │   ├── _win.py                                DisplayConfig DDC/CI + HDR SDRWhiteLevel
 │   ├── _mac.py                                DisplayServices (built-in) + m1ddc (external)
@@ -880,11 +732,10 @@ hardware-bar/  (cloned as mac-bar/ on macOS)
 ├── audio/                                     master volume / mute / output cycling
 │   ├── __main__.py                            `python -m audio`
 │   ├── core.py                                platform dispatcher + CLI
-│   ├── _types.py, _filter.py                  OutputDevice + output-filter file (shared)
+│   ├── _filter.py                             OutputDevice + output-filter file (shared)
 │   ├── _win.py                                pycaw + IPolicyConfig COM
 │   └── _mac.py                                osascript volume/mute + SwitchAudioSource
 │
-├── discovery/                                 LAN reconnaissance (mDNS + SSDP, cross-platform)
 ├── meross/                                    Meross smart-plug control (cross-platform)
 │
 ├── macos/                                     macOS-only privileged helper
@@ -892,35 +743,14 @@ hardware-bar/  (cloned as mac-bar/ on macOS)
 │
 ├── scripts/
 │   ├── ct-guide/                              PDF source, device drawing and sample data
-│   ├── launchers/                             Windows .bat launchers
-│   │   └── mac/                               macOS launchers: run.command + *.sh wrappers
+│   ├── launchers/                             run.bat (Windows) and mac/run.command
 │   └── install/                               one-time installers
 │       ├── register-lhm-task.bat / .ps1       admin on-demand task for LHM (Windows)
 │       ├── install-powermetrics-daemon.sh     LaunchDaemon for GPU%/power (macOS)
 │       ├── install-bar-autostart.sh           LaunchAgent that opens the bar at login (macOS)
 │       ├── build-ct-frameview.ps1             local Windows Gaming Mode DLL
-│       ├── install-ct-autostart.ps1            per-user tray dashboard and direct CT startup
-│       ├── install-bar-autostart.bat / .ps1   user Startup shortcut for the bar (legacy)
-│       └── install-brightness-daemon-autostart.bat / .ps1   ditto for the daemon (legacy)
+│       └── install-ct-autostart.ps1           per-user tray dashboard and direct CT startup
 │
 └── vendor/
     └── LibreHardwareMonitor/                  vendored LHM (gitignored, Windows)
 ```
-
-## Migrating existing Loupedeck bindings
-
-If you bound buttons before the `scripts/` + package reorganisation, update
-each binding to the module-invocation form. The File field stays the same
-(`pythonw.exe`); the Args field changes, and the Working Directory must
-be the project root.
-
-| Old Args                                             | New Args                              |
-|------------------------------------------------------|---------------------------------------|
-| `C:\...\hardware-bar\brightness_client.py 0 +5`      | `-m brightness.client 0 +5`           |
-| `C:\...\hardware-bar\charts.py cpu`                  | `-m bar.charts cpu`                   |
-| `C:\...\hardware-bar\nightlight.py --toggle`         | `-m nightlight --toggle`              |
-| `C:\...\hardware-bar\bar.py`                         | `-m bar`                              |
-
-If you previously ran the old Startup-folder installers, they're already
-obsolete under the current lazy-launch model — uninstall any leftovers with
-`scripts\install\install-*-autostart.bat -Uninstall`.
