@@ -1,8 +1,8 @@
 """Windows hardware-sensor backend for the bar.
 
 Data sources:
-    - PDH        -> CPU busy % and live clock
-    - pynvml     -> GPU %, GPU temp, VRAM, GPU power/clock (NVIDIA)
+    - PDH        -> CPU %, live clock, GPU %, VRAM used (as in Task Manager)
+    - pynvml     -> GPU temp, VRAM size, GPU power/clock (NVIDIA)
     - LHM HTTP   -> CPU package temp/power, NVMe/SATA temps + activity, fan tachos
                     (requires LibreHardwareMonitor with its Remote Web Server on
                     port 8085; auto-launched once via an on-demand scheduled task)
@@ -17,12 +17,13 @@ from __future__ import annotations
 import logging
 import subprocess
 import time
+from collections import Counter
 
 import psutil
 import pynvml
 import requests
 
-from ._pdh import HYPERVISOR_LOAD, Counters
+from ._pdh import CPU_LOAD, Counters
 from .nvme import NvmeSensors, drive_letters
 from .model import (
     AIO_FAN_NUMBER,
@@ -44,25 +45,43 @@ LHM_FAILURE_LOG_INTERVAL_S = 30.0
 LHM_TASK_NAME = "LibreHardwareMonitor"
 
 
-class CpuCounters:
-    """Reads how busy the CPU is and its live clock.
-
-    Load comes from the hypervisor, or from Windows if Hyper-V isn't running.
+class SystemCounters:
+    """Reads the CPU and GPU figures the way Task Manager shows them.
 
     The clock is the base frequency times '% Processor Performance', averaged
     over all cores. psutil.cpu_freq() only reports the base on Windows.
+    GPU load is the busiest engine, with each engine's processes added up.
+    Windows hides WSL and Docker work from those counters, though Task Manager
+    shows it, so a clearly higher NVML load is kept.
     """
 
-    def __init__(self) -> None:
-        self._counters = Counters([HYPERVISOR_LOAD.format("_Total")] + [
-            f"\\Processor Information(_Total)\\{name}"
-            for name in ("% Processor Time", "Processor Frequency", "% Processor Performance")])
+    HIDDEN_GPU_LOAD = 10  # points; NVML reads a few points higher even when idle
 
-    def sample(self) -> tuple[float | None, float | None]:
-        """Return (busy %, clock GHz). Either is None if Windows can't supply it."""
-        real, busy, base_mhz, performance = self._counters.read()
-        clock = base_mhz * performance / 100_000 if base_mhz and performance else None
-        return busy if real is None else min(100.0, real), clock
+    def __init__(self) -> None:
+        self._counters = Counters([
+            CPU_LOAD.format("_Total"),
+            r"\Processor Information(_Total)\Processor Frequency",
+            r"\Processor Information(_Total)\% Processor Performance",
+            r"\GPU Engine(*)\Utilization Percentage",
+            r"\GPU Adapter Memory(*)\Dedicated Usage",
+        ])
+
+    def apply(self, s: Sample) -> None:
+        """Fill the fields Windows can supply and leave the others alone."""
+        load, base_mhz, performance, processes, memory = self._counters.read()
+        if load is not None:
+            s.cpu_pct = min(100.0, load)
+        if base_mhz and performance:
+            s.cpu_clock_ghz = base_mhz * performance / 100_000
+        if processes:
+            engines = Counter()
+            for name, value in processes.items():
+                engines[name.partition("_luid_")[2]] += value  # pid_1_luid_..._eng_0_engtype_3D
+            busiest = min(100.0, max(engines.values()))
+            if s.gpu_pct is None or s.gpu_pct < busiest + self.HIDDEN_GPU_LOAD:
+                s.gpu_pct = busiest
+        if memory:
+            s.gpu_vram_used_gb = max(memory.values()) / 1024**3
 
 
 class WindowsBackend:
@@ -75,7 +94,7 @@ class WindowsBackend:
         except pynvml.NVMLError:
             self._gpu_handle = None
 
-        self._cpu = CpuCounters()
+        self._system = SystemCounters()
         self._nvme = NvmeSensors({d.lhm_model: d.label for d in DISKS if d.nvme})
         self._letters: dict[int, str] = {}
         self._letters_due = 0.0
@@ -88,13 +107,6 @@ class WindowsBackend:
         self._last_lhm_failure_log = 0.0
 
     def populate(self, s: Sample) -> None:
-        s.cpu_pct, s.cpu_clock_ghz = self._cpu.sample()
-        if s.cpu_pct is None:
-            try:
-                s.cpu_pct = psutil.cpu_percent(interval=None)
-            except Exception:
-                pass
-
         # initialise disk readings (temp + activity are filled from LHM below)
         s.disks = [DiskReading(label=spec.label) for spec in DISKS]
 
@@ -120,6 +132,14 @@ class WindowsBackend:
                 except pynvml.NVMLError:
                     pass
             except pynvml.NVMLError:
+                pass
+
+        # Task Manager's figures replace NVML's load and memory where Windows has them.
+        self._system.apply(s)
+        if s.cpu_pct is None:
+            try:
+                s.cpu_pct = psutil.cpu_percent(interval=None)
+            except Exception:
                 pass
 
         # lhm (cpu package temp+power, gpu/case fans, per-disk temp+activity).

@@ -63,7 +63,7 @@ test('idle and zero readings are distinct', () => {
   assert.ok(keys({}).every(([,card]) => card.readings.every(r => r.value === '—')))
   assert.equal(keys({cpu_pct: 0})[0][1].readings[0].value, '0%')
   assert.equal(keys({disks: [{temp_c: null}]})[4][1].readings[1].value, '—')
-  assert.equal(keys({net_down_mbps: 0.5})[5][1].readings[0].value, '512 KiB/s')
+  assert.equal(keys({net_down_mbps: 0.5})[5][1].readings[0].value, '500 Kbps')
   assert.equal(keys({}).length, 6)
 })
 
@@ -86,7 +86,7 @@ test('System retains the supporting detail readings for each sensor pair', () =>
   assert.deepEqual(pairs.flat().map(r => [r.label,r.value]), [
     ['CPU LOAD','6%'],['CPU TEMP','45°C'],['GPU LOAD','65%'],['GPU TEMP','70°C'],
     ['RAM','50%'],['RAM USED','32.0 GB'],['VRAM','25%'],['VRAM USED','2.0 GB'],
-    ['P2 NVMe','38°C'],['T500 NVMe','51°C'],['DOWN','2.5 MiB/s'],['UP','64.0 KiB/s'],
+    ['P2 NVMe','38°C'],['T500 NVMe','51°C'],['DOWN','2.5 Mbps'],['UP','62.5 Kbps'],
   ])
 })
 
@@ -102,7 +102,7 @@ test('System renders live readings in the left squares and the launcher stays co
   drawPanel(statusSample,system,[chartSample(statusSample)])(c)
   assert.deepEqual(labels, [
     ['CPU','6%'],[],['GPU','65%'],[],['RAM','50%'],[],['VRAM','25%'],[],
-    ['DISK C:','99%'],[],['NETWORK','↓ 2.5 MiB/s','↑ 64.0 KiB/s'],[],
+    ['DISK C:','99%'],[],['NETWORK','↓ 2.5 Mbps','↑ 62.5 Kbps'],[],
   ])
   for (const cell of labels) cell.length = 0
   drawPanel(statusSample,alternateView(system),[chartSample(statusSample)])(c)
