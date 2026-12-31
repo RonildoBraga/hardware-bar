@@ -262,12 +262,13 @@ public static class CtCooling
                 }
             }
             _pulse = now;
+            // A fan or pump fault must show even while a profile waits to resume.
+            string issue = _reading == null ? "Check sensors" : _reading.Fault(now);
             string state = _restoring ? "Restore error" : _suspended ? "Suspended" :
                 _selection != null || (_watch != null && !_owned) ? "Starting" :
                 _owned ? (_policy.Hot ? "High temp" : _policy.Limited ? "Heat guard" : "Active") :
-                _resume != null ? "Resuming" :
-                _reading == null ? "Check sensors" : _reading.Fault(now) is string issue ? issue :
-                _message == "Starting" && _readyCount == 3 ? "Auto" : _message;
+                _resume != null && (issue == null || Passing(issue)) ? "Resuming" :
+                issue ?? (_message == "Starting" && _readyCount == 3 ? "Auto" : _message);
             long seconds = Math.Max(0, (_policy.Expires - now + 999) / 1000);
             var mode = _selection ?? _resume ?? _policy.Mode;
             int manual = _resume == Profile.Manual ? _resumeManual : _policy.Manual;
