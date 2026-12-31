@@ -58,23 +58,26 @@ internal sealed class FanPolicy
     private readonly bool _allowFanStop;
     private long _lastSample = -1, _fallSince = -1, _peakSince = -1;
     private int _mismatches;
+    private bool _guarded;
 
     // Calibration establishes what the motor can do, not what it cools.
     // Do not enable stop for an unidentified fan, hub or radiator circuit.
     internal FanPolicy(bool allowFanStop = false) => _allowFanStop = allowFanStop;
 
-    // Conservative starting points for this machine, not component limits.
+    // This CPU averages 70-85 C under ordinary load, where the motherboard runs
+    // the fan at about 18-36%. Quiet stays near that and only climbs steeply
+    // above 80 C. These are choices for this machine, not component limits.
     // The GPU reaches the same duty five degrees sooner.
     internal static int Curve(Profile mode, float cpu, float gpu)
     {
         if (mode == Profile.Boost) return 100;
         var points = mode switch
         {
-            Profile.Quiet => new[] {20, 23, 32, 50, 78, 100},
-            Profile.Balanced => new[] {20, 27, 40, 60, 85, 100},
+            Profile.Quiet => new[] {20, 20, 22, 28, 38, 60, 100},
+            Profile.Balanced => new[] {20, 25, 32, 45, 62, 80, 100},
             _ => throw new ArgumentOutOfRangeException(nameof(mode))
         };
-        int[] degrees = {40, 50, 60, 70, 80, 85};
+        int[] degrees = {40, 50, 60, 70, 80, 85, 90};
         double heat = Math.Max(cpu, gpu + 5);
         if (heat <= degrees[0]) return points[0];
         for (int i = 1; i < degrees.Length; i++)
@@ -159,6 +162,11 @@ internal sealed class FanPolicy
             _restartAt = -1;
         if (Restarting) desired = Math.Max(30, desired);
         int floor = Mode == Profile.Manual && _cool ? RunMin : Floor;
+        // A manual level is a direct request, so drop to it within seconds.
+        // Wait first only after heat raised it, so the guard cannot hunt.
+        bool manual = Mode == Profile.Manual;
+        if (Hot || Limited) _guarded = true;
+        int wait = manual && !_guarded ? 0 : 5000, fall = manual ? 12 : 3;
         if (Hot || Mode == Profile.Boost)
         {
             Target = 100;
@@ -167,13 +175,14 @@ internal sealed class FanPolicy
         else if (desired >= previous - (Mode == Profile.Manual ? 0 : 2))
         {
             _fallSince = -1;
+            if (!Hot && !Limited) _guarded = false;
             Target = stopped && desired == 0 ? 0 :
                 Math.Max(Restarting ? 30 : floor, Math.Min(previous + 8, Math.Max(previous, desired)));
         }
         else
         {
             if (_fallSince < 0) _fallSince = sample.Time;
-            Target = sample.Time - _fallSince >= 5000 ? Math.Max(previous - 3, desired) : previous;
+            Target = sample.Time - _fallSince >= wait ? Math.Max(previous - fall, desired) : previous;
             if (desired == 0 && Target < RunMin) Target = 0;
         }
         return null;

@@ -34,6 +34,13 @@ or arbitrary output value. The HTTP server only serves sensor data via
   points per sample above the minimum. Decreases wait five seconds and fall
   by up to three points per sample. Quiet and Balanced ignore drops of two
   points or less.
+* The curves, by that temperature:
+
+  | °C | 50 | 60 | 70 | 80 | 85 | 90 |
+  |---|---|---|---|---|---|---|
+  | Quiet | 20% | 22% | 28% | 38% | 60% | 100% |
+  | Balanced | 25% | 32% | 45% | 62% | 80% | 100% |
+
 * Manual starts at 30%. The wheel moves in five-point steps. Channel 2's
   saved calibration reports a 6% stop and 9% start. The installed build
   uses 10–100% because the wiring behind the channel is unidentified.
@@ -43,7 +50,8 @@ or arbitrary output value. The HTTP server only serves sensor data via
   50 °C GPU. A CPU reading of 60 °C or GPU reading of 55 °C restores the
   20% floor. The minimum then rises linearly from 80 °C average CPU or 70 °C
   GPU to 100% at 90 °C or 80 °C. The higher of the manual request and
-  thermal minimum wins.
+  thermal minimum wins. Manual drops to a lower setting by up to 12 points
+  per sample, waiting five seconds first only if heat had raised the speed.
 * During an active profile, full speed follows immediately from a CPU average
   of 90 °C, three seconds of CPU readings at 95 °C or more, or a GPU at 80 °C.
   Averages must fall below 82 °C CPU and readings below 73 °C GPU before
@@ -87,6 +95,9 @@ at the last reply (`ageMs`), the highest age seen at a subsequent poll
 `slowest` and `slowestMs` identify the longest device update in the last
 completed pass. These fields are optional diagnostics in the v2 reply.
 
+Each change of mode, guard state or manual setting is written with its time, fan level and
+temperatures to `%TEMP%\hardware-bar-ct-session.log`. The bridge starts a new log on launch.
+
 ### Recovery limits
 
 The process checks cover known fan utilities. They cannot exclude every
@@ -129,6 +140,10 @@ Use the same shutdown steps before restoring files to
 configuration together. Restart monitoring and verify fresh readings and
 automatic fan response.
 
+* `vendor/lhm-rollback-ct-cooling6/` restores the build with the louder Quiet
+  and Balanced curves.
+* `vendor/lhm-rollback-ct-cooling5/` restores the build that lowered a manual
+  speed slowly.
 * `vendor/lhm-rollback-ct-cooling4/` restores the build that judged heat on
   single readings and dropped the profile after a late one.
 * `vendor/lhm-rollback-ct-cooling3/` restores the build with pump checks
