@@ -99,17 +99,6 @@ class Poller:
         # Platform hardware: cpu%, gpu, cpu temp/power, fans, disks.
         self._backend.populate(s)
 
-        # cpu clock -> GHz. Don't clobber a value a backend may already have
-        # supplied. On macOS psutil only knows the chip's maximum, which would
-        # look like a live reading, so leave it to powermetrics there.
-        if s.cpu_clock_ghz is None and not IS_MACOS:
-            try:
-                freq = psutil.cpu_freq()
-                if freq and freq.current:
-                    s.cpu_clock_ghz = freq.current / 1000.0
-            except Exception:
-                pass
-
         # ram
         try:
             mem = psutil.virtual_memory()
@@ -193,13 +182,10 @@ def _colored(text: str, color: str) -> str:
 
 def render(s: Sample) -> str:
     """Render the bar as HTML so values can be individually coloured by threshold."""
-    # CPU group — cap display at 100% to match Task Manager. The raw counter
-    # can exceed 100% during Turbo (see CpuUtility); the GHz field already
-    # carries that info on the bar, and bar.charts uses the uncapped value.
-    cpu_pct_display = min(s.cpu_pct, 100.0) if s.cpu_pct is not None else None
+    # CPU group.
     cpu_parts = [
         "CPU",
-        _colored(_fmt(cpu_pct_display, "%"), _color_for("cpu_pct", cpu_pct_display)),
+        _colored(_fmt(s.cpu_pct, "%"), _color_for("cpu_pct", s.cpu_pct)),
     ]
     if s.cpu_clock_ghz is not None:
         cpu_parts.append(f"{s.cpu_clock_ghz:.1f}G")

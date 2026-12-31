@@ -42,8 +42,8 @@ test('Mac pages keep the Windows structure and show only sensors a Mac has', () 
   assert.deepEqual(layout.pages[3], shipped.pages[3])
   pages.jump('Cooling')
   const cards = keys(sample, pages.current, [chartSample(sample)])
-  assert.deepEqual(cards.map(([label, card]) => [label, card.value, card.caption]), [
-    ['CPU TEMP', '61°C', 'LOAD 23%'], ['GPU TEMP', '58°C', 'LOAD 18%'], ['FAN 1', '1850 rpm', 'LEVEL —'],
+  assert.deepEqual(cards.map(([label, card]) => [label, card.value, card.busy ?? card.caption]), [
+    ['CPU TEMP', '61°C', 'BUSY 23%'], ['GPU TEMP', '58°C', 'BUSY 18%'], ['FAN 1', '1850 rpm', 'LEVEL —'],
     ['FAN 2', '2010 rpm', 'LEVEL —'], ['SSD TEMP', '44°C', 'BUSY 6%'], ['CPU PWR', '12 W', 'GPU 8 W'],
   ])
 })

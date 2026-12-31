@@ -44,8 +44,6 @@ export function gameCard(id, s) {
     const chip = id.slice(5)
     const cpu = chip === 'cpu'
     const name = chip.toUpperCase()
-    // The dashboard records raw Windows processor utility, which can exceed
-    // 100% during boost. Match the tray display without altering chart data.
     const load = value(percent(s[chip + '_pct']), '%')
     const temp = s[chip + '_temp_c']
     const degrees = value(temp, '°C')

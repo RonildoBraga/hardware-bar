@@ -13,7 +13,7 @@ covers the four pages, charts, shortcuts and tiling controls.
 
 | Capability                        | Windows                                   | macOS (Apple Silicon)                                  |
 |-----------------------------------|-------------------------------------------|--------------------------------------------------------|
-| CPU % · clock · RAM · network     | psutil + PDH Processor Utility            | psutil                                                 |
+| CPU % · clock · RAM · network     | psutil + PDH Hyper-V, Processor Information | psutil                                                 |
 | Volume · mute                     | pycaw (IAudioEndpointVolume)              | `osascript` (always available)                         |
 | Audio output switching            | IPolicyConfig COM                         | `SwitchAudioSource` (brew)                             |
 | Blue-light toggle                 | Night Light (registry blob)               | Night Shift (`nightlight` CLI, brew)                   |
@@ -283,8 +283,9 @@ charts. Both commands include VRAM. Press 1 to return to System.
 
 Press **2** for six live pairs. On the left is the current temperature or RPM.
 On the right is its trend over the last 60 samples (about a minute). The
-caption above each graph shows load for the CPU and GPU, or the reported fan
-control level as a percentage.
+CPU and GPU tiles graph the temperature and show how busy the part is under
+the reading. The caption above the other graphs is the reported fan control
+level as a percentage.
 Tap either half for the current, low and high readings. Tap again, press **2**
 or press **E** to return.
 
@@ -369,8 +370,9 @@ to return. System sensors continue without frame data.
 - **VRAM** shows usage in GB and as a percentage of graphics memory.
   The meter turns amber at 80% and pink at 90%. Tap for used, free and total
   memory alongside system RAM. These thresholds are usage indicators.
-- **CPU load** uses the dashboard's Windows processor utility, bounded to
-  0–100% on Gaming. The original counter remains available to charts.
+- **CPU load** is the share of time the cores are busy, from 0 to 100%,
+  including work in WSL and Docker. Task Manager usually reads higher because
+  it also counts turbo speed.
   Tap for clock, temperature, peak watts and per-core loads (grouped above 16 cores).
   GPU details include fan speed, temperature, clock and peak watts.
 
@@ -802,8 +804,7 @@ Supported metric names: keys of `METRICS` in `bar/charts.py` (e.g. `cpu`,
 (gitignored). Log at `%TEMP%\hardware-bar-charts.log`.
 
 On macOS the `vram` chart shows how much of the Mac's shared memory the GPU is
-using, the disk charts track the single internal SSD, CPU charts use a
-0–100% range (no Turbo), and the RAM range follows installed memory.
+using, the disk charts track the single internal SSD, and the RAM range follows installed memory.
 
 ## Development checks
 

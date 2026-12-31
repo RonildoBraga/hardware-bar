@@ -4,11 +4,11 @@ Usage:
     pythonw.exe charts.py <metric>
 
 Metrics:
-    cpu          CPU utility %
+    cpu          CPU load %
     cpu-temp     CPU package temp °C
     gpu          GPU load %
     gpu-temp     GPU core temp °C
-    cpu-gpu      CPU utility + GPU load overlay
+    cpu-gpu      CPU + GPU load overlay
     ram          RAM used GB
     vram         Dedicated GPU memory used %
     disk         Per-disk activity % (4 lines)
@@ -170,11 +170,9 @@ def _disk_temp_series(label_prefix: str, idx: int, color: str):
 
 METRICS: dict[str, MetricSpec] = {
     "cpu": MetricSpec(
-        title="CPU utility",
+        title="CPU load",
         y_label="%",
-        # 0-200: the Windows "Processor Utility" counter includes frequency
-        # scaling, so a boosted 12700F legitimately reads 120-180% under load.
-        y_range=(0, 200),
+        y_range=(0, 100),
         series=[("CPU", "#4ea1ff", lambda s: s.cpu_pct)],
         header_fn=_h_cpu,
     ),
@@ -200,10 +198,9 @@ METRICS: dict[str, MetricSpec] = {
         header_fn=_h_gpu_temp,
     ),
     "cpu-gpu": MetricSpec(
-        title="CPU utility + GPU load",
+        title="CPU + GPU load",
         y_label="%",
-        # CPU can exceed 100% via Turbo (see `cpu` entry); GPU is 0-100 via NVML.
-        y_range=(0, 200),
+        y_range=(0, 100),
         series=[
             ("CPU", "#4ea1ff", lambda s: s.cpu_pct),
             ("GPU", "#57d787", lambda s: s.gpu_pct),
@@ -278,12 +275,10 @@ METRICS: dict[str, MetricSpec] = {
 # -------- macOS metric adaptation --------------------------------------
 
 def _adapt_metrics_for_macos() -> None:
-    """Retune the Windows-tuned METRICS for Apple Silicon: psutil CPU% maxes at
-    100 (no Turbo >100), the RAM range comes from the actual installed total,
-    the GPU uses that same memory, and storage is a single internal SSD."""
+    """Retune the Windows-tuned METRICS for Apple Silicon: the RAM range comes from
+    the actual installed total, the GPU uses that same memory, and storage is a
+    single internal SSD."""
     import psutil
-    METRICS["cpu"].y_range = (0, 100)
-    METRICS["cpu-gpu"].y_range = (0, 100)
     try:
         total_gb = max(1, round(psutil.virtual_memory().total / 1024**3))
         METRICS["ram"].y_range = (0, total_gb)
