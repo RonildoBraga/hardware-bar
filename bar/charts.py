@@ -13,7 +13,7 @@ Metrics:
     vram         Dedicated GPU memory used %
     disk         Per-disk activity % (4 lines)
     disk-temps   Per-disk temperature (4 lines)
-    net          Network down/up MiB/s (2 lines)
+    net          Network down/up Mbps (2 lines)
     temps        CPU + GPU + disk temps overlay
 
 Each chart opens a frameless always-on-top 460x230 window with a 60-second
@@ -143,8 +143,8 @@ def _h_disk_temps(s: Sample) -> str:
 
 
 def _h_net(s: Sample) -> str:
-    down = _colored(f"↓ {_fmt(s.net_down_mbps, 'M/s', 1)}", "#4ea1ff")
-    up   = _colored(f"↑ {_fmt(s.net_up_mbps,  'M/s', 1)}", "#ff9f43")
+    down = _colored(f"↓ {_fmt(s.net_down_mbps, ' Mbps', 1)}", "#4ea1ff")
+    up   = _colored(f"↑ {_fmt(s.net_up_mbps,  ' Mbps', 1)}", "#ff9f43")
     return f"{down}&nbsp;&nbsp;&nbsp;{up}"
 
 
@@ -247,7 +247,7 @@ METRICS: dict[str, MetricSpec] = {
     ),
     "net": MetricSpec(
         title="Network",
-        y_label="MiB/s",
+        y_label="Mbps",
         y_range=None,
         series=[
             ("down", "#4ea1ff", lambda s: s.net_down_mbps),

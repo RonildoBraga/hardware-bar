@@ -381,8 +381,8 @@ class Dashboard(QWidget):
         readings = {
             "ram": memory(s.ram_used_gb, s.ram_total_gb),
             "vram": memory(s.gpu_vram_used_gb, s.gpu_vram_total_gb),
-            "down": value(s.net_down_mbps, " MiB/s", 2),
-            "up": value(s.net_up_mbps, " MiB/s", 2),
+            "down": value(s.net_down_mbps, " Mbps", 2),
+            "up": value(s.net_up_mbps, " Mbps", 2),
             "pump": value(s.aio_rpm, " RPM"), "gf": value(s.gpu_fan_rpm, " RPM"),
             "fan": "   ·   ".join(value(rpm, " RPM") for _, rpm in s.case_fans or []) or "—",
             "vol": "Muted" if s.volume_muted else value(s.volume_pct, "%"),

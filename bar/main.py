@@ -76,13 +76,13 @@ COLOR_DEFAULT = "#e6e6e6"
 
 
 def _net_totals() -> tuple[int, int]:
-    """Bytes received and sent. macOS counts traffic within the Mac too; skip it."""
-    if IS_MACOS:
-        nics = [n for name, n in psutil.net_io_counters(pernic=True).items()
-                if not name.startswith("lo")]
-        return sum(n.bytes_recv for n in nics), sum(n.bytes_sent for n in nics)
-    total = psutil.net_io_counters()
-    return total.bytes_recv, total.bytes_sent
+    """Bytes received and sent, without traffic that stays inside this computer.
+
+    vEthernet adapters carry Hyper-V, WSL and Docker traffic. Task Manager hides them.
+    """
+    nics = [n for name, n in psutil.net_io_counters(pernic=True).items()
+            if not name.lower().startswith(("loopback", "vethernet") if IS_WINDOWS else "lo")]
+    return sum(n.bytes_recv for n in nics), sum(n.bytes_sent for n in nics)
 
 
 class Poller:
@@ -112,8 +112,8 @@ class Poller:
             now = time.monotonic()
             cur = _net_totals()
             dt = max(now - self._last_net_t, 1e-6)
-            s.net_down_mbps = (cur[0] - self._last_net[0]) / dt / 1024**2
-            s.net_up_mbps = (cur[1] - self._last_net[1]) / dt / 1024**2
+            s.net_down_mbps = (cur[0] - self._last_net[0]) * 8 / dt / 1e6
+            s.net_up_mbps = (cur[1] - self._last_net[1]) * 8 / dt / 1e6
             self._last_net, self._last_net_t = cur, now
         except Exception:
             pass
