@@ -348,8 +348,8 @@ function gameDetail(c, card, color) {
       framePlot(c, x, 180, card.trace.slice(i*60, i*60+60), card.markers.slice(i*60, i*60+60), card.budget,
         ['24–18 s','18–12 s','12–6 s','6–0 s'][i], card.trace)
     } else {
-      // Up to 16 individual cores, grouped by contiguous ranges above 16.
-      const group = Math.ceil(card.cores.length / 16)
+      // Up to 20 threads, grouped by contiguous ranges above 20.
+      const group = Math.ceil(card.cores.length / 20)
       const rows = Math.ceil(card.cores.length / (4 * group))
       for (let row=0; row<rows; row++) {
         const first = (i*rows + row)*group

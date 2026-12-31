@@ -4,7 +4,7 @@
     "cpu": { "label": "CPU", "icon": "cpu", "color": "blue" },
     "gpu": { "label": "GPU", "icon": "gpu", "color": "purple" },
     "ram": { "label": "RAM", "icon": "memory-stick", "color": "mint" },
-    "net": { "label": "↓ MiB/s", "icon": "arrow-down-to-line", "color": "blue" },
+    "net": { "label": "↓ Mbps", "icon": "arrow-down-to-line", "color": "blue" },
     "cpu-temp": { "label": "CPU °C", "icon": "thermometer", "color": "blue" },
     "gpu-temp": { "label": "GPU °C", "icon": "thermometer", "color": "purple" },
     "disk-temps": { "label": "SSD MAX", "icon": "hard-drive", "color": "gold" },

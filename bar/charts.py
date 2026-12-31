@@ -13,7 +13,7 @@ Metrics:
     vram         Dedicated GPU memory used %
     disk         Per-disk activity % (4 lines)
     disk-temps   Per-disk temperature (4 lines)
-    net          Network down/up MiB/s (2 lines)
+    net          Network down/up Mbps (2 lines)
     temps        CPU + GPU + disk temps overlay
 
 Each chart opens a frameless always-on-top 460x230 window with a 60-second
@@ -109,8 +109,8 @@ def _vram_percent(s: Sample) -> float | None:
 
 
 def _network(s: Sample) -> str:
-    return (colored(f"↓ {fmt(s.net_down_mbps, 'M/s', 1)}", "#4ea1ff") + "&nbsp;&nbsp;&nbsp;"
-            + colored(f"↑ {fmt(s.net_up_mbps, 'M/s', 1)}", "#ff9f43"))
+    return (colored(f"↓ {fmt(s.net_down_mbps, ' Mbps', 1)}", "#4ea1ff") + "&nbsp;&nbsp;&nbsp;"
+            + colored(f"↑ {fmt(s.net_up_mbps, ' Mbps', 1)}", "#ff9f43"))
 
 
 CPU: Series = ("CPU", "#4ea1ff", lambda s: s.cpu_pct)
@@ -131,7 +131,7 @@ METRICS: dict[str, MetricSpec] = {
                        lambda s: _memory("VRAM", s.gpu_vram_used_gb, s.gpu_vram_total_gb)),
     "disk": MetricSpec("%", (0, 100), _disks("activity_pct")),
     "disk-temps": MetricSpec("°C", (20, 80), _disks("temp_c")),
-    "net": MetricSpec("MiB/s", None, [("down", "#4ea1ff", lambda s: s.net_down_mbps),
+    "net": MetricSpec("Mbps", None, [("down", "#4ea1ff", lambda s: s.net_down_mbps),
                                       ("up", "#ff9f43", lambda s: s.net_up_mbps)], _network),
     "temps": MetricSpec("°C", (20, 100), [
         CPU_TEMP, GPU_TEMP, *_disks("temp_c", ("#4ea1ff", "#57d787", "#a0a0a0", "#c780ff"))]),

@@ -5,8 +5,8 @@ const gb = n => value(n, ' GB', 1)
 export const driveLetter = disk => /^[A-Z]:$/i.test(disk?.drive_letter) ? disk.drive_letter.toUpperCase() : undefined
 export function rate(n) {
   const small = n > 0 && n < 1
-  const speed = small ? n * 1024 : n
-  return value(speed, small ? ' KiB/s' : ' MiB/s', speed >= 100 ? 0 : 1)
+  const speed = small ? n * 1000 : n
+  return value(speed, small ? ' Kbps' : ' Mbps', speed >= 100 ? 0 : 1)
 }
 
 // Each pair is one touch action with two independently readable squares.

@@ -13,7 +13,7 @@ covers the four pages, charts, shortcuts and tiling controls.
 
 | Capability                        | Windows                                   | macOS (Apple Silicon)                                  |
 |-----------------------------------|-------------------------------------------|--------------------------------------------------------|
-| CPU % · clock · RAM · network     | psutil + PDH Hyper-V, Processor Information | psutil                                                 |
+| CPU % · clock · RAM · network     | psutil + PDH, as in Task Manager            | psutil                                                 |
 | Volume · mute                     | pycaw (IAudioEndpointVolume)              | `osascript` (always available)                         |
 | Audio output switching            | IPolicyConfig COM                         | `SwitchAudioSource` (brew)                             |
 | Blue-light toggle                 | Night Light (registry blob)               | Night Shift (`nightlight` CLI, brew)                   |
@@ -364,10 +364,13 @@ to return. System sensors continue without frame data.
 - **VRAM** shows usage in GB and as a percentage of graphics memory.
   The meter turns amber at 80% and pink at 90%. Tap for used, free and total
   memory alongside system RAM. These thresholds are usage indicators.
-- **CPU load** is the share of time the cores are busy, from 0 to 100%,
-  including work in WSL and Docker. Task Manager usually reads higher because
-  it also counts turbo speed.
-  Tap for clock, temperature, peak watts and per-core loads (grouped above 16 cores).
+- **CPU load, CPU clock, GPU load, VRAM, RAM, disk activity and network** match
+  Task Manager's Performance page, apart from refresh timing. Its CPU load also
+  counts turbo speed, so it can show 100% while some cores are still free.
+  GPU work in WSL or Docker is hidden from Windows' counters, so then the GPU
+  load comes from NVIDIA and can differ from Task Manager by a few points.
+  Tap the CPU card for clock, temperature, peak watts and the load of each thread
+  (grouped above 20 threads).
   GPU details include fan speed, temperature, clock and peak watts.
 
 The bridge starts a separate worker only on this page. It reads NVIDIA
