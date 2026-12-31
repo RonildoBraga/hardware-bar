@@ -34,6 +34,13 @@ or arbitrary output value. The HTTP server only serves sensor data via
   points per sample above the minimum. Decreases wait five seconds and fall
   by up to three points per sample. Quiet and Balanced ignore drops of two
   points or less.
+* The curves, by that temperature:
+
+  | °C | 50 | 60 | 70 | 80 | 85 | 90 |
+  |---|---|---|---|---|---|---|
+  | Quiet | 20% | 22% | 28% | 38% | 60% | 100% |
+  | Balanced | 25% | 32% | 45% | 62% | 80% | 100% |
+
 * Manual starts at 30%. The wheel moves in five-point steps. Channel 2's
   saved calibration reports a 6% stop and 9% start. The installed build
   uses 10–100% because the wiring behind the channel is unidentified.
@@ -133,6 +140,8 @@ Use the same shutdown steps before restoring files to
 configuration together. Restart monitoring and verify fresh readings and
 automatic fan response.
 
+* `vendor/lhm-rollback-ct-cooling6/` restores the build with the louder Quiet
+  and Balanced curves.
 * `vendor/lhm-rollback-ct-cooling5/` restores the build that lowered a manual
   speed slowly.
 * `vendor/lhm-rollback-ct-cooling4/` restores the build that judged heat on

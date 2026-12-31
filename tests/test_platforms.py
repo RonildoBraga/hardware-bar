@@ -100,21 +100,33 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(charts.METRICS["cpu"].y_range, (0, 100))
 
     @unittest.skipUnless(IS_WINDOWS, "Windows sensors")
-    def test_cpu_load_ignores_turbo_and_clock_includes_it(self):
+    def test_cpu_load_prefers_hypervisor_and_clock_includes_turbo(self):
         from bar import _win
+        from deck.game_worker import core_load
 
         counters = _win.CpuCounters()
-        with (patch.object(counters, "_handles", ["busy", "base", "performance"]),
-              patch.object(counters, "_pdh", Mock(), create=True) as pdh,
-              patch.object(counters, "_query", None, create=True),
-              patch.object(counters, "_read", side_effect=[35.0, 2100.0, 205.0, 35.0, None, 205.0])):
-            pdh.PdhCollectQueryData.return_value = 0
+        with patch.object(counters, "_counters") as pdh:
+            pdh.read.return_value = [43.0, 25.0, 2100.0, 205.0]
             busy, clock = counters.sample()
-            self.assertEqual(busy, 35)
+            self.assertEqual(busy, 43)
             self.assertAlmostEqual(clock, 4.305)
-            self.assertEqual(counters.sample(), (35, None))
-            pdh.PdhCollectQueryData.return_value = 1
+            pdh.read.return_value = [None, 25.0, None, 205.0]
+            self.assertEqual(counters.sample(), (25, None))
+            pdh.read.return_value = [None] * 4
             self.assertEqual(counters.sample(), (None, None))
+
+        with patch("deck.game_worker.psutil.cpu_percent", return_value=[10, 20, 30]):
+            pdh = Mock()
+            pdh.read.return_value = [40.0, 60.0, 101.0]
+            self.assertEqual(core_load([[0, 1], [2]], pdh), [50, 100])
+            pdh.read.return_value = [40.0, None, 90.0]
+            self.assertEqual(core_load([[0, 1], [2]], pdh), [15, 30])
+
+    @unittest.skipUnless(IS_WINDOWS, "Windows sensors")
+    def test_missing_counters_read_as_none(self):
+        from bar._pdh import Counters
+
+        self.assertEqual(Counters([r"\No Such Object(_Total)\% Load"]).read(), [None])
 
     @unittest.skipUnless(IS_MACOS, "Mac dashboard")
     def test_mac_opens_dashboard_and_keeps_classic_bar(self):
