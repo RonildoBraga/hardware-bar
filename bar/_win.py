@@ -14,16 +14,15 @@ stay in bar.main's Poller.
 
 from __future__ import annotations
 
-import ctypes
 import logging
 import subprocess
 import time
-from ctypes import wintypes
 
 import psutil
 import pynvml
 import requests
 
+from ._pdh import HYPERVISOR_LOAD, Counters
 from .nvme import NvmeSensors, drive_letters
 from .model import (
     AIO_FAN_NUMBER,
@@ -46,58 +45,24 @@ LHM_TASK_NAME = "LibreHardwareMonitor"
 
 
 class CpuCounters:
-    """Reads how busy the CPU is and its live clock via Windows PDH.
+    """Reads how busy the CPU is and its live clock.
 
-    Load is '% Processor Time': the share of time the cores were working, 0-100%.
-    '% Processor Utility' is scaled by the turbo clock instead, so a 12700F that
-    is 35% busy at 4.3 GHz reads above 100% against its 2.1 GHz base.
+    Load comes from the hypervisor, or from Windows if Hyper-V isn't running.
 
     The clock is the base frequency times '% Processor Performance', averaged
     over all cores. psutil.cpu_freq() only reports the base on Windows.
     """
 
-    _PDH_FMT_DOUBLE = 0x00000200
-    # Without this flag PDH caps '% Processor Performance' at 100.
-    _PDH_FMT_NOCAP100 = 0x00008000
-    _COUNTERS = ("% Processor Time", "Processor Frequency", "% Processor Performance")
-
-    class _Value(ctypes.Structure):
-        _fields_ = [("CStatus", wintypes.DWORD), ("doubleValue", ctypes.c_double)]
-
     def __init__(self) -> None:
-        self._handles: list[wintypes.HANDLE] = []
-        try:
-            self._pdh = ctypes.WinDLL("pdh.dll")
-            self._query = wintypes.HANDLE()
-            if self._pdh.PdhOpenQueryW(None, 0, ctypes.byref(self._query)) != 0:
-                return
-            handles = [wintypes.HANDLE() for _ in self._COUNTERS]
-            for name, handle in zip(self._COUNTERS, handles):
-                path = f"\\Processor Information(_Total)\\{name}"
-                if self._pdh.PdhAddEnglishCounterW(self._query, path, 0, ctypes.byref(handle)) != 0:
-                    return
-            # First collect establishes the baseline for the first sample().
-            self._pdh.PdhCollectQueryData(self._query)
-            self._handles = handles
-        except Exception:
-            pass
-
-    def _read(self, handle) -> float | None:
-        val = self._Value()
-        res = self._pdh.PdhGetFormattedCounterValue(
-            handle, self._PDH_FMT_DOUBLE | self._PDH_FMT_NOCAP100, None, ctypes.byref(val))
-        return val.doubleValue if res == 0 else None
+        self._counters = Counters([HYPERVISOR_LOAD.format("_Total")] + [
+            f"\\Processor Information(_Total)\\{name}"
+            for name in ("% Processor Time", "Processor Frequency", "% Processor Performance")])
 
     def sample(self) -> tuple[float | None, float | None]:
         """Return (busy %, clock GHz). Either is None if Windows can't supply it."""
-        try:
-            if not self._handles or self._pdh.PdhCollectQueryData(self._query) != 0:
-                return None, None
-            busy, base_mhz, performance = map(self._read, self._handles)
-        except Exception:
-            return None, None
+        real, busy, base_mhz, performance = self._counters.read()
         clock = base_mhz * performance / 100_000 if base_mhz and performance else None
-        return busy, clock
+        return busy if real is None else min(100.0, real), clock
 
 
 class WindowsBackend:

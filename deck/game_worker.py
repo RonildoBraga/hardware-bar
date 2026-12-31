@@ -10,6 +10,8 @@ import time
 
 import psutil
 
+from bar._pdh import HYPERVISOR_LOAD, Counters
+
 from .frames import Frames
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,9 +51,11 @@ def physical_cores():
             for entry in info if entry.relationship == 0]
 
 
-def core_load(groups):
-    load = psutil.cpu_percent(percpu=True)
-    return [round(sum(load[i] for i in group) / len(group))
+def core_load(groups, counters):
+    load, fallback = counters.read(), psutil.cpu_percent(percpu=True)
+    if None in load:
+        load = fallback
+    return [min(100, round(sum(load[i] for i in group) / len(group)))
             for group in groups if group and max(group) < len(load)]
 
 
@@ -70,6 +74,7 @@ def monitor(stop, emit, reset=None):
     frames = Frames(frequency.value)
     buf = c.create_string_buffer(65536)
     groups = physical_cores()
+    counters = Counters([HYPERVISOR_LOAD.format(f"Hv LP {i}") for i in range(psutil.cpu_count())])
     psutil.cpu_percent(percpu=True)
     with os.add_dll_directory(str(sdk_dir)):
         sdk = c.CDLL(str(ROOT / "vendor/ct-frameview/ct-frameview.dll"))
@@ -103,7 +108,7 @@ def monitor(stop, emit, reset=None):
                 if now >= due:
                     stats = frames.snapshot(time.perf_counter(), simulator=simulator)
                     emit(dict(state="live" if stats else "waiting", target=target,
-                              app=app if stats else "", cores=core_load(groups), **stats))
+                              app=app if stats else "", cores=core_load(groups, counters), **stats))
                     due = now + .5
                 stop.wait(.05)
         finally:
