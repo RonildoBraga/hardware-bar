@@ -107,7 +107,7 @@ def build(work: Path, dotnet: str):
     subprocess.run([dotnet, "build", source / "LibreHardwareMonitor/LibreHardwareMonitor.csproj",
                     "-c", "Release", "-f", "net472", "-p:TargetFrameworks=net472", "-p:Platform=x64",
                     "-p:GeneratePackageOnBuild=false", "-p:RuntimeIdentifiers=",
-                    "-p:InformationalVersion=0.9.6+ct.cooling.4", "-p:IncludeSourceRevisionInInformationalVersion=false",
+                    "-p:InformationalVersion=0.9.6+ct.cooling.7", "-p:IncludeSourceRevisionInInformationalVersion=false",
                     "--source", "https://api.nuget.org/v3/index.json", "-o", work / "build"], check=True)
 
 

@@ -224,6 +224,28 @@ test('button 2 signals an override or fault, and a recovery tap only requests Au
   assert.deepEqual(sent,[['fan-profile','Auto']])
 })
 
+test('an interrupted mode shows as resuming and is not dropped by the wheel', () => {
+  const shown = fan => {
+    const words = []
+    const c = new Proxy({}, { get: (o, k) => k in o ? o[k] : k === 'fillText' ? w => words.push(w) :
+      k === 'measureText' ? () => ({width: 50}) : () => {} })
+    drawWheel({...sample, fan, fanEditing: false}, page)(c)
+    return words
+  }
+  const resuming = {mode:'Manual',target:0,seconds:0,message:'Resuming',manual:60}
+  assert.ok(shown(resuming).includes('RESUMING'))
+  assert.ok(shown({...resuming, target:84, message:'Heat guard'}).includes('Cooling at 84%'))
+  assert.ok(shown({...resuming, target:60, message:'Active'}).includes('Set 60%'))
+  const sent = []
+  const wheel = new Controls(args => sent.push(args)).cooling
+  const active = {mode:'Manual',message:'Active'}
+  wheel.update(page,active,0)
+  wheel.turn(page,6,0)
+  wheel.update(page,{...active,message:'Resuming'},100)
+  wheel.update(page,{...active,message:'Resuming'},300)
+  assert.deepEqual(sent,[['fan-profile','Auto']])
+})
+
 test('stale samples close the local fan link and reconnect never replays a command', () => {
   const sent = []
   let socket

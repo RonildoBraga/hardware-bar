@@ -644,12 +644,13 @@ function drawCoolingWheel(c, s) {
   const selected = s.fanPending || mode
   const pending = !!s.fanPending
   const editing = s.fanEditing && selected === 'Manual'
-  const issue = !['Auto','Active','Starting'].includes(message)
+  const issue = !['Auto','Active','Starting','Resuming'].includes(message)
+  const hot = ['Heat guard','High temp'].includes(message)
   const color = !pending && issue ? colors.rose :
     ({Auto:colors.blue, Quiet:colors.mint, Balanced:colors.blue, Manual:colors.purple, Boost:colors.gold})[selected]
   const level = s.lhm_cached ? null : s.case_fan_pcts?.[s.case_fans?.[0]?.[0]]
   const rpm = s.lhm_cached ? null : s.case_fans?.[0]?.[1]
-  const speedEdit = editing && !pending && message !== 'Starting' && Number.isFinite(manual)
+  const speedEdit = editing && !pending && !['Starting','Resuming'].includes(message) && Number.isFinite(manual)
   const ring = speedEdit ? manual : level
   for (const [fraction, ink] of [[1,'#29384b'], [Math.min(1, (ring || 0)/100), color]]) {
     if (!fraction) continue
@@ -658,7 +659,7 @@ function drawCoolingWheel(c, s) {
     c.arc(120, 120, 99, 0.75*Math.PI, (0.75+1.5*fraction)*Math.PI)
     c.stroke()
   }
-  const starting = message === 'Starting'
+  const starting = ['Starting','Resuming'].includes(message)
   const title = pending ? 'SELECTING' : issue || starting ? message.toUpperCase() :
     editing ? 'MANUAL SPEED' : 'CASE FAN'
   const unreliable = ['Link offline','Restore error','Guard fault','Suspended','Other control'].includes(message)
@@ -670,10 +671,10 @@ function drawCoolingWheel(c, s) {
   text(c, pending ? (selected === 'Boost' ? 'Max for 60 sec' : 'Now: ' + mode) :
     fmt(rpm,' rpm') + '   ' + fmt(level),120,121,16,color,161)
   const adjusting = Number.isFinite(level) && Math.abs(level - manual) > 2
-  const speedHint = issue ? 'Guard ' + fmt(target) : adjusting ? (level > manual ? 'Slowing down' : 'Speeding up') :
+  const speedHint = hot ? 'Cooling at ' + fmt(target) : issue ? 'Set ' + fmt(manual) : adjusting ? (level > manual ? 'Slowing down' : 'Speeding up') :
     manual === 0 ? (rpm === 0 ? 'Stopped' : 'Set 0%') : 'Turn ±5%'
   const sub = pending ? 'Turn to browse' : starting ? 'Please wait' : mode === 'Boost' ? seconds + 's left' :
-    editing ? speedHint : mode === 'Manual' ? 'Set ' + fmt(manual) :
+    editing ? speedHint : mode === 'Manual' ? (hot ? 'Cooling at ' + fmt(target) : 'Set ' + fmt(manual)) :
     target ? 'Target ' + fmt(target) : issue ? 'Cooling' : 'Motherboard'
   text(c, sub, 120, 148, 15, '#c4d4e5', 150)
   text(c, hint, 120, 181, 16, color, 145)
@@ -737,7 +738,7 @@ export function buttonColor(id, page, s) {
   if (action === 'tile-solo' && s.tile?.solo) return colors.gold
   const target = pageTarget(action)
   if (target === 'Cooling' && target !== page.name && s.fan) {
-    if (!['Auto', 'Active', 'Starting', 'Read only'].includes(s.fan.message)) return colors.rose
+    if (!['Auto', 'Active', 'Starting', 'Resuming', 'Read only'].includes(s.fan.message)) return colors.rose
     if (s.fan.mode !== 'Auto') return colors.mint
   }
   if (target) return target === page.name ? '#ffffff' : '#206099'
